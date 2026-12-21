@@ -338,6 +338,9 @@ export function Navigation({
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const [searchOrigin, setSearchOrigin] = useState<SearchOrigin>();
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [menuSettingsOpen, setMenuSettingsOpen] = useState(false);
+  const settingsButtonRef = useRef<HTMLButtonElement>(null);
+  const settingsBackRef = useRef<HTMLButtonElement>(null);
   const [searchFailed, setSearchFailed] = useState(false);
   const searchScrollRef = useRef<HTMLDivElement>(null);
   const [globalSearchQuery, setGlobalSearchQuery] = useState("");
@@ -438,6 +441,18 @@ export function Navigation({
     }
   }, [isMobileSettingsRoute, mobileOpen, onMobileOpenChange]);
 
+  const openMenuSettings = useCallback(() => {
+    globalSearchMobileInputRef.current?.blur();
+    setGlobalSearchQuery("");
+    setMenuSettingsOpen(true);
+    window.requestAnimationFrame(() => settingsBackRef.current?.focus({ preventScroll: true }));
+  }, []);
+
+  const returnToMenu = () => {
+    setMenuSettingsOpen(false);
+    window.requestAnimationFrame(() => settingsButtonRef.current?.focus({ preventScroll: true }));
+  };
+
   const closeMobileSettings = () => {
     onMobileOpenChange(false);
     if (isMobileSettingsRoute) {
@@ -445,6 +460,7 @@ export function Navigation({
       return;
     }
     setSearchOrigin(undefined);
+    setMenuSettingsOpen(false);
     setGlobalSearchQuery("");
     setMobileSearchOpen(true);
   };
@@ -521,6 +537,7 @@ export function Navigation({
         globalSearchMobileInputRef.current?.focus();
       } else {
         setGlobalSearchQuery("");
+        setMenuSettingsOpen(false);
         setSearchOrigin(origin);
         setMobileSearchOpen(true);
       }
@@ -545,9 +562,13 @@ export function Navigation({
       setDesktopProfileOpen(false);
       setGlobalSearchQuery("");
       setGlobalSearchResults([]);
+      if (mobileSearchOpen && result.path === "/settings") {
+        openMenuSettings();
+        return;
+      }
       handleNav(result.path);
     },
-    [handleNav],
+    [handleNav, mobileSearchOpen, openMenuSettings],
   );
 
   useEffect(() => {
@@ -962,6 +983,7 @@ export function Navigation({
     }
 
     onMobileOpenChange(false);
+    setMobileSearchOpen(false);
     setDesktopProfileOpen(false);
     toast("success", "Account switched");
     setSwitchingAccountId(null);
@@ -1163,7 +1185,7 @@ export function Navigation({
     show: true,
     color: "#94a3b8",
     path: "/settings",
-    action: () => onMobileOpenChange(true),
+    action: openMenuSettings,
   };
 
   const primaryMenuItems = baseProfileMenuItems.filter((item) => item.show);
@@ -1397,18 +1419,19 @@ export function Navigation({
     );
   };
 
-  const renderMobileSettingsPanel = () => (
+  const renderMobileSettingsPanel = (inMenu = false) => (
     <>
       <div
         className="border-b border-black/[0.06] px-4 pb-4 dark:border-white/[0.08]"
-        style={{ paddingTop: "calc(env(safe-area-inset-top) + 1.35rem)" }}
+        style={{ paddingTop: inMenu ? "1rem" : "calc(env(safe-area-inset-top) + 1.35rem)" }}
       >
         <div className="flex items-center gap-3">
           <button
+            ref={inMenu ? settingsBackRef : undefined}
             type="button"
-            onClick={closeMobileSettings}
+            onClick={inMenu ? returnToMenu : closeMobileSettings}
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-black/[0.08] text-gray-500 transition-colors hover:bg-black/[0.04] hover:text-gray-900 dark:border-white/[0.08] dark:text-gray-300 dark:hover:bg-white/[0.06] dark:hover:text-white"
-            aria-label="Back to previous page"
+            aria-label={inMenu ? "Back to menu" : "Back to previous page"}
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
@@ -1417,7 +1440,7 @@ export function Navigation({
               Settings
             </p>
             <p className="mt-0.5 truncate text-[12px] font-semibold text-gray-500 dark:text-gray-300">
-              Appearance, navigation, accounts
+              Navigation, accounts, notifications
             </p>
           </div>
         </div>
@@ -1432,7 +1455,7 @@ export function Navigation({
         className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain touch-action-pan-y px-3 py-3"
       >
         <div className="space-y-4">
-          <section className="rounded-[1.55rem] border border-black/[0.06] bg-black/[0.02] p-3.5 dark:border-white/[0.08] dark:bg-white/[0.035]">
+          <section className="hidden lg:block rounded-[1.55rem] border border-black/[0.06] bg-black/[0.02] p-3.5 dark:border-white/[0.08] dark:bg-white/[0.035]">
             <p className="mb-3 text-[10px] font-black uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400">Appearance</p>
             <div className="grid grid-cols-3 gap-2" role="group" aria-label="Appearance mode">
               {([
@@ -2244,6 +2267,7 @@ export function Navigation({
       <Modal
         instantOpen={false}
         open={mobileSearchOpen}
+        onBack={menuSettingsOpen && !term ? returnToMenu : undefined}
         onClose={() => setMobileSearchOpen(false)}
         title="Search and more"
         hideHeader
@@ -2303,14 +2327,23 @@ export function Navigation({
         </motion.form>
         <div className="search-panel glass-surface" data-open={mobileSearchOpen}>
           <GlassRefraction cornerRadius={30} settleMs={350} />
+          {menuSettingsOpen && !term ? (
+            <motion.div
+              className="flex min-h-0 flex-col"
+              initial={prefersReducedMotion ? false : { opacity: 0, x: 16 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.18, ease: "easeOut" }}
+            >
+              {renderMobileSettingsPanel(true)}
+            </motion.div>
+          ) : (
           <div data-mobile-menu-scroll ref={searchScrollRef} className="tool-scroll">
             {term ? searchList : (
               <>
                 <div className="tools-head">
                   <button className="flex-1 min-w-0" onClick={()=>handleNav('/profile')}><Avatar src={profile?.avatar_url} firstName={profile?.first_name || "?"} lastName={profile?.last_name} size="md"/>
                     <span>{fullName||displayName}<small>{organization?.name}</small></span></button>
-                  <button className="round-action" onClick={toggleTheme} aria-label="Switch theme">{theme==='dark'?<Sun/>:<Moon/>}</button>
-                  <button aria-haspopup="dialog" className="round-action" onClick={()=>openSearchAction(settingsMenuItem)} aria-label="Settings"><Settings/></button>
+                  <button ref={settingsButtonRef} type="button" className="round-action" onClick={openMenuSettings} aria-label="Settings"><Settings/></button>
                   <button
                     type="button"
                     className="round-action tool-exit"
@@ -2344,6 +2377,7 @@ export function Navigation({
               </>
             )}
           </div>
+          )}
         </div>
       </Modal>
 

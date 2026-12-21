@@ -1184,10 +1184,10 @@ function NewMessageModal({ open, onClose, onSelect, onCreateGroup, onCreateEvent
     document.documentElement.classList.add('new-message-modal-active');
     document.body.classList.add('new-message-modal-active');
     const dialog = dialogRef.current;
-    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const focusableSelector = '[data-autofocus="true"], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const previouslyFocused = document.activeElement instanceof HTMLButtonElement ? document.activeElement : null;
+    const focusableSelector = 'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
     const focusFrame = window.requestAnimationFrame(() => {
-      dialog?.querySelector<HTMLElement>(focusableSelector)?.focus();
+      dialog?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.focus({ preventScroll: true });
     });
 
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -1217,7 +1217,7 @@ function NewMessageModal({ open, onClose, onSelect, onCreateGroup, onCreateEvent
       document.body.classList.remove('new-message-modal-active');
       window.cancelAnimationFrame(focusFrame);
       document.removeEventListener('keydown', handleKeyDown);
-      previouslyFocused?.focus();
+      previouslyFocused?.focus({ preventScroll: true });
     };
   }, [onClose, open]);
 
@@ -1314,7 +1314,6 @@ function NewMessageModal({ open, onClose, onSelect, onCreateGroup, onCreateEvent
                 <div className="mb-2">
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400 dark:text-white/30 mb-1 px-1">Group Name</p>
                   <input
-                    autoFocus
                     value={groupName}
                     onChange={e => setGroupName(e.target.value)}
                     aria-label="Group name"
@@ -1326,10 +1325,8 @@ function NewMessageModal({ open, onClose, onSelect, onCreateGroup, onCreateEvent
               <div className="flex items-center gap-3">
               <Search className="h-4 w-4 text-gray-400 dark:text-white/30 shrink-0" />
               <input
-                autoFocus={mode !== 'group'}
                 value={query}
                 onChange={e => setQuery(e.target.value)}
-                data-autofocus="true"
                 aria-label={mode === 'event' ? 'Search events' : mode === 'direct' ? 'Search people' : 'Search members'}
                 placeholder={mode === 'event' ? 'Search events...' : mode === 'direct' ? 'Search people...' : 'Search members...'}
                 className="flex-1 text-[14px] bg-transparent text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-white/25 outline-none"
@@ -1420,7 +1417,7 @@ function NewMessageModal({ open, onClose, onSelect, onCreateGroup, onCreateEvent
                         <button
                           key={event.id}
                           onClick={() => setSelectedEvent(event)}
-                          className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400/70 dark:hover:bg-white/[0.05]"
+                          className="conversation-row relative flex min-h-12 w-full items-center gap-3 px-3 py-2.5 after:absolute after:bottom-0 after:left-14 after:right-3 after:h-px after:bg-black/[0.06] dark:after:bg-white/[0.08] last:after:hidden transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400/70 dark:hover:bg-white/[0.05]"
                         >
                           <span className="shrink-0 h-9 w-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 flex items-center justify-center">
                             <CalendarDays className="h-4 w-4" />
@@ -1456,7 +1453,7 @@ function NewMessageModal({ open, onClose, onSelect, onCreateGroup, onCreateEvent
                       onSelect(p.id);
                       onClose();
                     }}
-                    className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400/70 dark:hover:bg-white/[0.05]"
+                    className="conversation-row relative flex min-h-12 w-full items-center gap-3 px-3 py-2.5 after:absolute after:bottom-0 after:left-14 after:right-3 after:h-px after:bg-black/[0.06] dark:after:bg-white/[0.08] last:after:hidden transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400/70 dark:hover:bg-white/[0.05]"
                   >
                     <Avatar src={p.avatar_url ?? undefined} firstName={p.first_name || name.charAt(0)} lastName={p.last_name ?? undefined} size="sm" />
                     <span className="flex-1 text-left text-[13px] font-medium text-gray-900 dark:text-white">{name}</span>
@@ -5479,7 +5476,7 @@ function ChatWindow({
 
 // ─── Empty State ─────────────────────────────────────────────────────────────
 
-function EmptyState({ onNew, className = '' }: { onNew: () => void; className?: string }) {
+function EmptyState({ onNew, className = '' }: { onNew: React.MouseEventHandler<HTMLButtonElement>; className?: string }) {
   return (
     <div className={`flex flex-col items-center justify-center h-full text-center px-8 ${className}`}>
       <div className="h-16 w-16 rounded-3xl bg-emerald-50 dark:bg-emerald-500/[0.1] flex items-center justify-center mb-4">
@@ -5654,6 +5651,12 @@ export function Messages() {
   const [selectedConvId, setSelectedConvId] = useState<string | null>(paramConvId ?? null);
   const [search, setSearch] = useState('');
   const [newMsgOpen, setNewMsgOpen] = useState(false);
+  const openNewMessage = (event: React.MouseEvent<HTMLButtonElement>) => {
+    // Touch browsers may leave the conversation search focused after a tap.
+    event.currentTarget.focus({ preventScroll: true });
+    setNewMsgOpen(true);
+  };
+  const closeNewMessage = useCallback(() => setNewMsgOpen(false), []);
   const [draftRevision, setDraftRevision] = useState(0);
   const [conversationActions, setConversationActions] = useState<Conversation | null>(null);
   const [conversationActionBusy, setConversationActionBusy] = useState(false);
@@ -5818,7 +5821,7 @@ export function Messages() {
             <h1 className="text-[20px] font-bold text-gray-900 dark:text-white tracking-[-0.02em]">Chat</h1>
             <button aria-haspopup="dialog"
               type="button"
-              onClick={() => setNewMsgOpen(true)}
+              onClick={openNewMessage}
               aria-label="Start a new message"
               className="glass-action glass-accent flex h-11 w-11 items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"
             >
@@ -5845,7 +5848,7 @@ export function Messages() {
             </div>
           )}
           {!convsLoading && !search && filteredConvs.length === 0 && (
-            <EmptyState onNew={() => setNewMsgOpen(true)} className="min-h-[420px] pb-12" />
+            <EmptyState onNew={openNewMessage} className="min-h-[420px] pb-12" />
           )}
           {!convsLoading && search && filteredConvs.length === 0 && (
             <div className="text-center py-12">
@@ -5941,7 +5944,7 @@ export function Messages() {
               exit={{ opacity: 0 }}
               className="h-full"
             >
-              <EmptyState onNew={() => setNewMsgOpen(true)} />
+              <EmptyState onNew={openNewMessage} />
             </motion.div>
           ) : (
             <div className="hidden" />
@@ -5954,7 +5957,7 @@ export function Messages() {
 
       <NewMessageModal
         open={newMsgOpen}
-        onClose={() => setNewMsgOpen(false)}
+        onClose={closeNewMessage}
         onSelect={handleNewMessage}
         onCreateGroup={handleNewGroup}
         onCreateEventChat={handleNewEventChat}

@@ -33,6 +33,8 @@
           const stored = localStorage.getItem('theme');
           if (stored === 'light' || stored === 'dark' || stored === 'system') preference = stored;
         } catch { /* storage can be unavailable */ }
+        // Match the mobile navigation breakpoint before React paints.
+        if (!window.matchMedia('(min-width: 1024px)').matches) preference = 'dark';
         const theme = preference === 'system'
           ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
           : preference;

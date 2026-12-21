@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- The provider and its companion hook intentionally share this context module. */
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { syncNativeSystemBars } from '../lib/nativeSystemBars';
 
 type Theme = 'dark' | 'light';
@@ -22,6 +22,18 @@ const defaultMode = (): Theme => (
 );
 const ThemeContext = createContext<ThemeContextValue>({ theme: 'dark', mode: 'dark', setMode: () => {}, toggle: () => {} });
 
+function useMediaMatch(query: string) {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const update = (event: MediaQueryListEvent) => setMatches(event.matches);
+    setMatches(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, [query]);
+  return matches;
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const transitionTimer = useRef<number | null>(null);
   const [mode, setModeState] = useState<ThemeMode>(() => {
@@ -32,18 +44,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       return defaultMode();
     }
   });
-  const [systemDark, setSystemDark] = useState(() => window.matchMedia(SYSTEM_QUERY).matches);
-  const theme: Theme = mode === 'system' ? (systemDark ? 'dark' : 'light') : mode;
+  const isDesktop = useMediaMatch('(min-width: 1024px)');
+  const systemDark = useMediaMatch(SYSTEM_QUERY);
+  // Keep the desktop preference intact while the mobile layout is active.
+  const desktopTheme = mode === 'system' ? (systemDark ? 'dark' : 'light') : mode;
+  const theme: Theme = isDesktop ? desktopTheme : 'dark';
 
-  useEffect(() => {
-    const media = window.matchMedia(SYSTEM_QUERY);
-    const updateSystemTheme = (event: MediaQueryListEvent) => setSystemDark(event.matches);
-    setSystemDark(media.matches);
-    media.addEventListener('change', updateSystemTheme);
-    return () => media.removeEventListener('change', updateSystemTheme);
-  }, []);
-
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('dark', theme === 'dark');
     root.style.colorScheme = theme;
@@ -54,12 +61,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [theme]);
 
   useEffect(() => {
+    if (!isDesktop) return;
     try {
       localStorage.setItem(STORAGE_KEY, mode);
     } catch {
       // Browsers with storage disabled can still switch theme for this session.
     }
-  }, [mode]);
+  }, [isDesktop, mode]);
 
   useEffect(() => () => {
     if (transitionTimer.current !== null) window.clearTimeout(transitionTimer.current);
@@ -67,7 +75,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setMode = (nextMode: ThemeMode) => {
-    if (nextMode === mode) return;
+    if (!isDesktop || nextMode === mode) return;
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       document.documentElement.classList.add('theme-transitioning');
       if (transitionTimer.current !== null) window.clearTimeout(transitionTimer.current);

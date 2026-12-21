@@ -193,7 +193,7 @@ export function VideosTab() {
   const [loadError, setLoadError] = useState('');
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
-  const [showSets, setShowSets] = useState(true);
+  const [showSets, setShowSets] = useState(false);
   const [visibleCount, setVisibleCount] = useState(VIDEOS_PER_PAGE);
   const [showCreate, setShowCreate] = useState(false);
   const [showEdit, setShowEdit] = useState(false);

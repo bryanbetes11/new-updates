@@ -1,7 +1,8 @@
 import { useRef, type ElementType, type KeyboardEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BookOpen, ListChecks, Video } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
+import { GlassRefraction } from '../components/GlassRefraction';
 import { SetlistsTab } from './library/SetlistsTab';
 import { VideosTab } from './library/VideosTab';
 
@@ -14,6 +15,7 @@ const tabs: { id: Tab; label: string; shortLabel: string; icon: ElementType }[] 
 ];
 
 export function Library() {
+  const reduceMotion = useReducedMotion();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab');
   const tab: Tab = requestedTab === 'songs' ? 'songs' : requestedTab === 'sets' ? 'sets' : 'videos';
@@ -56,50 +58,40 @@ export function Library() {
         <h1 className="sr-only">Library</h1>
 
         {/* ── Toolbar ────────────────────────────────── */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
-          className="rounded-[1.6rem] border border-black/[0.05] bg-white/75 p-2 shadow-[0_16px_44px_-34px_rgba(15,23,42,0.65)] backdrop-blur-xl dark:border-white/[0.07] dark:bg-white/[0.035]"
-        >
-          <div
-            className="flex gap-1 rounded-[1.25rem] bg-gray-100/80 p-1 dark:bg-black/20"
-            role="tablist"
-            aria-label="Library views"
-          >
-            {tabs.map(t => {
-              const active = tab === t.id;
-              return (
-                <button
-                  key={t.id}
-                  ref={element => {
-                    tabRefs.current[t.id] = element;
-                  }}
-                  type="button"
-                  id={`library-tab-${t.id}`}
-                  role="tab"
-                  aria-selected={active}
-                  aria-controls="library-panel"
-                  tabIndex={active ? 0 : -1}
-                  onClick={() => setTab(t.id)}
-                  onKeyDown={event => handleTabKeyDown(event, t.id)}
-                  className={`relative flex min-h-11 flex-1 items-center justify-center gap-2 rounded-2xl px-3 py-2.5 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
-                    active
-                      ? 'bg-white text-gray-950 shadow-sm ring-1 ring-black/[0.04] dark:bg-white/[0.09] dark:text-white dark:ring-white/[0.08]'
-                      : 'text-gray-400 hover:bg-white/55 hover:text-gray-700 dark:text-white/35 dark:hover:bg-white/[0.045] dark:hover:text-white/70'
-                  }`}
-                >
-                  <t.icon
-                    className={`h-4 w-4 transition-colors ${
-                      active ? 'text-emerald-600 dark:text-emerald-300' : 'text-gray-400 dark:text-white/35'
-                    }`}
-                  />
-                  <span className="text-[12px] font-black leading-none">{t.shortLabel}</span>
-                </button>
-              );
-            })}
-          </div>
-        </motion.div>
+        <div className="library-switcher" role="tablist" aria-label="Library views">
+          <GlassRefraction />
+          <motion.span
+            className="library-selection"
+            aria-hidden="true"
+            initial={false}
+            style={{ width: `calc((100% - 10px) / ${tabs.length})` }}
+            animate={{ x: (tabs.findIndex(item => item.id === tab) * 100) + '%' }}
+            transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 480, damping: 27, mass: 0.82 }}
+          />
+          {tabs.map(t => {
+            const active = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                ref={element => {
+                  tabRefs.current[t.id] = element;
+                }}
+                type="button"
+                id={`library-tab-${t.id}`}
+                role="tab"
+                aria-selected={active}
+                aria-controls="library-panel"
+                tabIndex={active ? 0 : -1}
+                onClick={() => setTab(t.id)}
+                onKeyDown={event => handleTabKeyDown(event, t.id)}
+                className="relative flex min-h-11 items-center justify-center gap-2 px-2 py-2.5 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400"
+              >
+                <t.icon className={`h-4 w-4 transition-colors ${active ? 'text-emerald-700 dark:text-emerald-300' : ''}`} />
+                <span className="text-[12px] font-black leading-none">{t.shortLabel}</span>
+              </button>
+            );
+          })}
+        </div>
 
         {/* ── Tab Content ──────────────────────────────── */}
         <motion.div

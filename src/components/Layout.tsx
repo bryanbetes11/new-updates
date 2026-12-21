@@ -15,7 +15,6 @@ import { BillingStatusBanner } from "./BillingStatusBanner";
 import { AppReminderCarousel } from "./AppReminderCarousel";
 import { SurveyAccessBanner } from "./SurveyAccessBanner";
 import { NativeAppUpdateCard } from './NativeAppUpdate';
-import { nativeBackHandlers } from '../lib/nativeBack';
 import { buildAppRoute, rememberRoute } from "../lib/navigationHistory";
 import { supabase } from "../lib/supabase";
 import {
@@ -42,11 +41,6 @@ export function Layout() {
   const [reminderHeight, setReminderHeight] = useState(0);
   const [isIpadLandscapeSidebar, setIsIpadLandscapeSidebar] = useState(false);
   const mobileChromeHidden = false;
-
-  useEffect(() => {
-    if (!mobileOpen) return;
-    return nativeBackHandlers.register(() => { setMobileOpen(false); return true; }, 50);
-  }, [mobileOpen]);
 
   useLayoutEffect(() => {
     const root = document.documentElement;
@@ -234,13 +228,10 @@ export function Layout() {
     isLeadershipPage ||
     isAdminPage;
   const hideNavMobile = staticHideNav || isAnnouncementDetail;
-  const shouldShiftForMobileMenu =
-    user && !staticHideNav && !isMessagesConversation && mobileOpen;
   const desktopSidebarWidth =
     user && !staticHideNav ? (collapsed ? 64 : 236) : 0;
   const showReminders = Boolean(user && !staticHideNav && !isMessagesConversation);
   const mainStyle = {
-    pointerEvents: shouldShiftForMobileMenu ? "none" : undefined,
     "--desktop-sidebar-width": `${desktopSidebarWidth}px`,
     "--app-reminders-height": `${showReminders ? reminderHeight : 0}px`,
   } as CSSProperties;
@@ -273,83 +264,6 @@ export function Layout() {
       document.body.classList.remove("allow-native-pull-refresh");
     };
   }, [shouldAllowNativePullRefresh]);
-
-  useEffect(() => {
-    if (!shouldShiftForMobileMenu) return;
-    let touchStartY = 0;
-    const previousHtmlOverflow = document.documentElement.style.overflow;
-    const previousHtmlOverscrollBehavior =
-      document.documentElement.style.overscrollBehavior;
-    const previousBodyOverflow = document.body.style.overflow;
-    const previousBodyOverscrollBehavior =
-      document.body.style.overscrollBehavior;
-
-    const preventBackgroundWheel = (event: WheelEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target?.closest("[data-mobile-menu-scroll]")) return;
-      event.preventDefault();
-    };
-
-    const handleTouchStart = (event: TouchEvent) => {
-      touchStartY = event.touches[0]?.clientY ?? 0;
-    };
-
-    const handleTouchMove = (event: TouchEvent) => {
-      const target = event.target as HTMLElement | null;
-      const scrollContainer = target?.closest(
-        "[data-mobile-menu-scroll]",
-      ) as HTMLElement | null;
-
-      if (!scrollContainer) {
-        event.preventDefault();
-        return;
-      }
-
-      const currentY = event.touches[0]?.clientY ?? touchStartY;
-      const deltaY = currentY - touchStartY;
-      const canScroll =
-        scrollContainer.scrollHeight > scrollContainer.clientHeight + 1;
-      const atTop = scrollContainer.scrollTop <= 0;
-      const atBottom =
-        scrollContainer.scrollTop + scrollContainer.clientHeight >=
-        scrollContainer.scrollHeight - 1;
-
-      if (!canScroll || (atTop && deltaY > 0) || (atBottom && deltaY < 0)) {
-        event.preventDefault();
-      }
-    };
-
-    document.documentElement.style.overflow = "hidden";
-    document.documentElement.style.overscrollBehavior = "none";
-    document.body.style.overflow = "hidden";
-    document.body.style.overscrollBehavior = "none";
-    document.documentElement.classList.add("mobile-menu-active");
-    document.body.classList.add("mobile-menu-active");
-    document.addEventListener("touchstart", handleTouchStart, {
-      passive: true,
-      capture: true,
-    });
-    document.addEventListener("touchmove", handleTouchMove, {
-      passive: false,
-      capture: true,
-    });
-    document.addEventListener("wheel", preventBackgroundWheel, {
-      passive: false,
-    });
-
-    return () => {
-      document.removeEventListener("touchstart", handleTouchStart, true);
-      document.removeEventListener("touchmove", handleTouchMove, true);
-      document.removeEventListener("wheel", preventBackgroundWheel);
-      document.documentElement.classList.remove("mobile-menu-active");
-      document.body.classList.remove("mobile-menu-active");
-      document.documentElement.style.overflow = previousHtmlOverflow;
-      document.documentElement.style.overscrollBehavior =
-        previousHtmlOverscrollBehavior;
-      document.body.style.overflow = previousBodyOverflow;
-      document.body.style.overscrollBehavior = previousBodyOverscrollBehavior;
-    };
-  }, [shouldShiftForMobileMenu]);
 
   useEffect(() => {
     if (!user?.id || isDesktopApp()) return;
@@ -441,24 +355,7 @@ export function Layout() {
         onClickCapture={() => {
           if (isIpadLandscapeSidebar && !collapsed) setCollapsed(true);
         }}
-        style={{
-          ...mainStyle,
-          // Do not leave a neutral transform or filter on the shared shell.
-          // Mobile PWAs can rasterize that otherwise-idle layer, softening
-          // the fixed header even after the drawer has closed.
-          transform: shouldShiftForMobileMenu
-            ? "translateX(min(82vw, 340px))"
-            : undefined,
-          filter: shouldShiftForMobileMenu
-            ? "blur(1.25px) brightness(0.78)"
-            : undefined,
-          // Keep the idle app shell entirely off the compositor. A transition
-          // that names filter can keep a sibling fixed header rasterized on
-          // iOS/WebKit even while the filter itself is unset.
-          transition: shouldShiftForMobileMenu
-            ? "transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), filter 0.26s cubic-bezier(0.22, 1, 0.36, 1)"
-            : undefined,
-        }}
+        style={mainStyle}
       >
         {isMessagesPage ? (
           <div className="flex flex-col flex-1 min-h-0 h-full">

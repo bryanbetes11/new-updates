@@ -597,7 +597,7 @@ export function PlatformDashboard() {
                         >
                           {reviewingSubmissionId === submission.id ? <><Loader2 className="h-4 w-4 animate-spin" /> Working...</> : <><CheckCircle2 className="h-4 w-4" /> Verify</>}
                         </button>
-                        <button
+                        <button aria-haspopup="dialog"
                           onClick={() => openRejectModal(submission)}
                           disabled={reviewingSubmissionId === submission.id}
                           className="btn-secondary text-sm justify-center min-w-[130px]"
@@ -668,7 +668,7 @@ export function PlatformDashboard() {
 
             <div className="space-y-3">
               {displayChurches.map(church => (
-                <motion.button
+                <motion.button aria-haspopup="dialog"
                   key={church.id}
                   variants={item}
                   onClick={() => openChurchModal(church.id)}

@@ -32,9 +32,15 @@ assert.match(
 
 assert.match(
   source,
-  /: instantOpen\s+\? ''\s+: `\$\{isMobilePage/,
-  'instant-opening dialogs must skip their entrance transform and opacity animation',
+  /useGlassOrigin\(dialogRef, frameless \|\| !shouldRender \? undefined : closing \? 'closing' : 'open'/,
+  'dialogs start motion on the opening commit and leave frameless search in control of its own motion',
 );
+
+const css = readFileSync(resolve(process.cwd(), 'src/components/GlassModal.css'), 'utf8');
+const entrance = css.slice(css.indexOf('@keyframes ss-dialog-in'), css.indexOf('@keyframes ss-dialog-out'));
+assert.match(entrance, /scale: 1\.0/, 'the entrance should spring just beyond its resting size');
+assert.doesNotMatch(entrance, /opacity/, 'instant-opening content must be visible on the first frame');
+assert.match(css, /prefers-reduced-motion: no-preference/, 'motion must respect reduced motion');
 
 assert.match(
   source,

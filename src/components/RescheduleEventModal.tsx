@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { Modal } from './Modal';
 import { supabase } from '../lib/supabase';
@@ -7,7 +7,8 @@ import { useToast } from '../contexts/ToastContext';
 import { dispatchBadgeCountsRefresh } from '../lib/realtimeSignals';
 import type { Event } from '../types';
 
-export function RescheduleEventModal({ event, memberCount, onClose, onSaved, proposalDueDate }: {
+export function RescheduleEventModal({ open, event, memberCount, onClose, onSaved, proposalDueDate }: {
+  open: boolean;
   event: Event;
   memberCount: number;
   onClose: () => void;
@@ -20,6 +21,16 @@ export function RescheduleEventModal({ event, memberCount, onClose, onSaved, pro
   const [end, setEnd] = useState(event.end_time?.slice(0, 5) || '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    const opening = open && !wasOpen.current;
+    wasOpen.current = open;
+    if (!opening) return;
+    setDate(event.event_date);
+    setStart(event.start_time?.slice(0, 5) || '');
+    setEnd(event.end_time?.slice(0, 5) || '');
+    setError('');
+  }, [open, event.event_date, event.start_time, event.end_time]);
   const changed = date !== event.event_date || start !== (event.start_time?.slice(0, 5) || '') || end !== (event.end_time?.slice(0, 5) || '');
 
   const save = async () => {
@@ -51,7 +62,7 @@ export function RescheduleEventModal({ event, memberCount, onClose, onSaved, pro
     }
   };
 
-  return <Modal open onClose={() => { if (!saving) onClose(); }} title="Reschedule Event" size="md" closeOnBackdrop={!saving} closeOnEscape={!saving}>
+  return <Modal open={open} onClose={() => { if (!saving) onClose(); }} title="Reschedule Event" size="md" closeOnBackdrop={!saving} closeOnEscape={!saving}>
     <form className="space-y-4" onSubmit={e => { e.preventDefault(); void save(); }}>
       <div className="rounded-xl bg-gray-100 p-3 dark:bg-white/[0.05]">
         <p className="font-semibold">{event.title}</p>

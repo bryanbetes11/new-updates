@@ -1,3 +1,5 @@
+import { AnimatePresence } from 'framer-motion';
+import { GlassMotionPanel } from './GlassMotionPanel';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, Bell, Check, Volume2, VolumeX, X } from 'lucide-react';
@@ -257,8 +259,8 @@ export function NotificationBell() {
         )}
       </button>
 
-      {open && createPortal(
-        <div className="fixed inset-0 z-[110]" role="presentation">
+      {createPortal(
+        <AnimatePresence>{open && <div className="fixed inset-0 z-[110]" role="presentation">
           <button
             type="button"
             className="absolute inset-0 bg-transparent"
@@ -273,7 +275,7 @@ export function NotificationBell() {
             }}
             aria-hidden="true"
           />
-          <section
+          <GlassMotionPanel
             role="dialog"
             aria-modal="true"
             aria-label="Recent notifications"
@@ -289,7 +291,7 @@ export function NotificationBell() {
               style={{ right: panelPosition.caretRight }}
               aria-hidden="true"
             />
-            <div className="relative overflow-hidden rounded-[inherit] bg-white dark:bg-[#171717]">
+            <div className="relative overflow-hidden rounded-[inherit]">
             <header className="flex items-center gap-2 border-b border-white/[0.08] px-4 py-3.5">
               <div>
                 <h2 className="text-[16px] font-black">Notifications</h2>
@@ -298,7 +300,7 @@ export function NotificationBell() {
                 </p>
               </div>
               <div className="ml-auto flex items-center gap-1.5">
-                <button
+                <button aria-haspopup="dialog"
                   type="button"
                   onClick={() => {
                     setSoundVolume(Math.round(getInteractionSoundsVolume() * 100));
@@ -351,13 +353,17 @@ export function NotificationBell() {
                     key={notification.id}
                     type="button"
                     onClick={() => void handleNotification(notification)}
-                    className={`flex w-full items-start gap-3 border-b border-white/[0.07] px-4 py-3.5 text-left transition-colors last:border-b-0 hover:bg-white/[0.04] ${!notification.is_read ? 'bg-[#22c55e]/[0.045]' : ''}`}
+                    className="notification-row group flex w-full items-start gap-3 px-4 text-left transition-colors hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-500"
                   >
-                    <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${notification.is_read ? 'bg-white/15' : 'bg-[#22c55e] shadow-[0_0_10px_rgba(34,197,94,0.7)]'}`} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13px] font-black text-white">{notification.title}</span>
-                      <span className="mt-1 block line-clamp-2 text-[12px] font-semibold leading-[1.4] text-white/45">{notification.body}</span>
-                      <span className="mt-1.5 block text-[10px] font-bold text-white/25">
+                    <span
+                      aria-hidden="true"
+                      className={`mt-5 h-2 w-2 shrink-0 rounded-full ${notification.is_read ? 'bg-transparent' : 'bg-[#22c55e]'}`}
+                    />
+                    <span className="min-w-0 flex-1 border-b border-white/[0.09] py-3.5 group-last:border-b-0">
+                      {!notification.is_read && <span className="sr-only">Unread. </span>}
+                      <span className="block truncate text-[13px] font-bold text-white">{notification.title}</span>
+                      <span className="mt-1 line-clamp-2 text-[12px] font-medium leading-[1.4] text-white/70">{notification.body}</span>
+                      <span className="mt-1.5 block text-[11px] font-medium text-white/50">
                         {formatDistanceToNow(parseISO(notification.created_at), { addSuffix: true })}
                       </span>
                     </span>
@@ -376,8 +382,8 @@ export function NotificationBell() {
               </button>
             </footer>
             </div>
-          </section>
-        </div>,
+          </GlassMotionPanel>
+        </div>}</AnimatePresence>,
         document.body,
       )}
       <Modal

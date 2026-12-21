@@ -130,7 +130,7 @@ export function UnavailableMembers() {
   };
 
   const MemberRow = ({ ua, dim = false }: { ua: UserAvailability; dim?: boolean }) => (
-    <button
+    <button aria-haspopup="dialog"
       type="button"
       onClick={() => setSelectedUnavailability(ua)}
       className={`flex items-center gap-3.5 px-4 sm:px-5 py-3.5 w-full text-left transition-colors hover:bg-black/[0.02] dark:hover:bg-white/[0.03] active:bg-black/[0.04] ${dim ? 'opacity-55' : ''}`}
@@ -327,7 +327,7 @@ export function UnavailableMembers() {
               {isProductionDirector ? (
                 <>
                   <button type="button" onClick={() => setSelectedUnavailability(null)} className="btn-secondary min-h-11">Close</button>
-                  <button type="button" onClick={() => setShowDelete(true)} className="btn-danger min-h-11 flex items-center gap-2">
+                  <button aria-haspopup="dialog" type="button" onClick={() => setShowDelete(true)} className="btn-danger min-h-11 flex items-center gap-2">
                     <Trash2 className="h-4 w-4" />
                     Delete
                   </button>

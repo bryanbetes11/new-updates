@@ -11,6 +11,7 @@ import {
   Play,
   ShieldCheck,
   Users2,
+  Plus,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -783,9 +784,7 @@ export function Landing() {
                       className="h-6 w-6 rounded-full border border-white/[0.15] flex items-center justify-center shrink-0 transition-all duration-200"
                       style={openFaq === i ? { background: 'rgba(52,211,153,0.14)', borderColor: 'rgba(52,211,153,0.30)', color: '#34d399', transform: 'rotate(45deg)' } : { color: 'rgba(238,243,248,0.55)' }}
                     >
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-                        <path d="M12 5v14M5 12h14" />
-                      </svg>
+                      <Plus size={12} />
                     </span>
                   </button>
                   {openFaq === i && (

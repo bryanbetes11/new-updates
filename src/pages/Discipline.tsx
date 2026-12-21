@@ -275,7 +275,7 @@ export function Discipline({ embedded }: DisciplineProps = {}) {
             title={isOwnView ? 'My Record.' : 'Conduct.'}
             description={isOwnView ? 'Review your discipline history and any open pastoral follow-up items.' : 'Track pastoral care records, follow-ups, and ministry discipline decisions in one place.'}
             action={canManageDiscipline ? (
-              <button
+              <button aria-haspopup="dialog"
                 onClick={openCreate}
                 className="inline-flex items-center gap-2 rounded-full px-5 h-11 text-[13px] font-bold text-white shrink-0 transition-all active:scale-[0.97]"
                 style={{ background: 'linear-gradient(135deg, #ef4444, #b91c1c)', boxShadow: '0 4px 14px rgba(239,68,68,0.35)' }}
@@ -294,7 +294,7 @@ export function Discipline({ embedded }: DisciplineProps = {}) {
               </span>
             </div>
             {canManageDiscipline && (
-              <button
+              <button aria-haspopup="dialog"
                 onClick={openCreate}
                 className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold text-white transition-all active:scale-[0.97]"
                 style={{ background: 'linear-gradient(135deg, #ef4444, #b91c1c)', boxShadow: '0 3px 10px rgba(239,68,68,0.3)' }}
@@ -517,7 +517,7 @@ export function Discipline({ embedded }: DisciplineProps = {}) {
 
                       {canManageDiscipline && (
                         <div className="flex justify-end pt-1">
-                          <button onClick={() => openEdit(record)} className="btn-secondary text-xs">
+                          <button aria-haspopup="dialog" onClick={() => openEdit(record)} className="btn-secondary text-xs">
                             Edit Record
                           </button>
                         </div>

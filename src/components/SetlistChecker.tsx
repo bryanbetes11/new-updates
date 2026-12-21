@@ -1,3 +1,4 @@
+import { Modal } from './Modal';
 import { useState, useCallback, useEffect } from 'react';
 import {
   Sparkles, Plus, Trash2, Search, ChevronDown, ChevronUp,
@@ -362,7 +363,7 @@ export function SetlistChecker({ setlistId, setlistStatus, initialSongs = [], se
             <Languages className="h-3.5 w-3.5" />
             {language === 'english' ? 'EN' : 'TGL-EN'}
           </button>
-          <button
+          <button aria-haspopup="dialog"
             onClick={loadHistory}
             className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
           >
@@ -716,7 +717,7 @@ export function SetlistChecker({ setlistId, setlistStatus, initialSongs = [], se
                 {(Object.keys(decisionConfig) as ('approve' | 'revision' | 'reject')[]).map(key => {
                   const cfg = decisionConfig[key];
                   return (
-                    <button
+                    <button aria-haspopup="dialog"
                       key={key}
                       onClick={() => setDecisionModal(key)}
                       className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-white transition-colors ${cfg.color}`}
@@ -746,9 +747,8 @@ export function SetlistChecker({ setlistId, setlistStatus, initialSongs = [], se
         </div>
       )}
 
-      {decisionModal && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="w-full max-w-md card p-0 overflow-hidden">
+      <Modal open={!!decisionModal} onClose={() => setDecisionModal(null)} title="Setlist decision" hideHeader bodyClassName="!p-0" closeOnBackdrop={!saving} closeOnEscape={!saving}>
+        {decisionModal && <div>
             <div className="px-5 py-4 border-b border-gray-100 dark:border-gray-800">
               <p className="text-base font-semibold text-gray-900 dark:text-white">{decisionConfig[decisionModal].label}</p>
               <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">This decision will be recorded in the audit history.</p>
@@ -769,16 +769,13 @@ export function SetlistChecker({ setlistId, setlistStatus, initialSongs = [], se
                 <button onClick={() => setDecisionModal(null)} className="flex-1 btn-secondary py-2.5">Cancel</button>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+        </div>}
+      </Modal>
 
-      {showHistory && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div role="dialog" aria-modal="true" aria-label="Saved Sessions" className="w-full max-w-md card p-0 overflow-hidden">
+      <Modal open={showHistory} onClose={() => setShowHistory(false)} title="Saved Sessions" hideHeader bodyClassName="!p-0">
             <div className="px-5 py-4 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
               <p className="text-base font-semibold text-gray-900 dark:text-white">Saved Sessions</p>
-              <button onClick={() => setShowHistory(false)} className="p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
+              <button aria-label="Close" onClick={() => setShowHistory(false)} className="p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
                 <XCircle className="h-5 w-5" />
               </button>
             </div>
@@ -794,9 +791,7 @@ export function SetlistChecker({ setlistId, setlistStatus, initialSongs = [], se
                 </button>
               ))}
             </div>
-          </div>
-        </div>
-      )}
+      </Modal>
     </div>
   );
 }

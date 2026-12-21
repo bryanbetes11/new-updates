@@ -380,12 +380,12 @@ export function AttendanceMonitoring() {
             <Download className="h-3.5 w-3.5" /> Export
           </button>
           {canManageDiscipline && (
-            <button onClick={() => setShowResetModal(true)} className="btn-secondary min-h-11 flex-1 border-amber-500/25 bg-amber-500/[0.07] text-xs text-amber-700 hover:bg-amber-500/[0.13] hover:text-amber-800 dark:text-amber-300 sm:flex-none">
+            <button aria-haspopup="dialog" onClick={() => setShowResetModal(true)} className="btn-secondary min-h-11 flex-1 border-amber-500/25 bg-amber-500/[0.07] text-xs text-amber-700 hover:bg-amber-500/[0.13] hover:text-amber-800 dark:text-amber-300 sm:flex-none">
               <RotateCcw className="h-3.5 w-3.5" /> Re-send Alerts
             </button>
           )}
           {(isOrgAdmin || isPlatformOwner) && (
-            <button onClick={openTeamReset} className="btn-secondary min-h-11 flex-1 border-rose-500/25 text-xs text-rose-600 hover:bg-rose-500/[0.08] hover:text-rose-700 dark:text-rose-300 sm:flex-none">
+            <button aria-haspopup="dialog" onClick={openTeamReset} className="btn-secondary min-h-11 flex-1 border-rose-500/25 text-xs text-rose-600 hover:bg-rose-500/[0.08] hover:text-rose-700 dark:text-rose-300 sm:flex-none">
               <RotateCcw className="h-3.5 w-3.5" /> Reset Team
             </button>
           )}
@@ -562,7 +562,7 @@ export function AttendanceMonitoring() {
                       </span>
                     </td>
                     <td className="px-3 py-3 text-center">
-                      <button
+                      <button aria-haspopup="dialog"
                         onClick={() => openHistory(m)}
                         className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:hover:bg-gray-700 dark:hover:text-gray-300"
                         title={`View Q${selectedQuarter} ${selectedYear} history`}
@@ -647,7 +647,7 @@ export function AttendanceMonitoring() {
                       <p className="text-xs text-gray-700 dark:text-gray-300 mt-0.5">{info.action}</p>
                     </div>
                   )}
-                  <button
+                  <button aria-haspopup="dialog"
                     onClick={() => openHistory(m)}
                     className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg py-2 text-xs font-medium text-brand-600 transition-colors hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-brand-400 dark:hover:bg-brand-900/20"
                   >
@@ -751,7 +751,7 @@ export function AttendanceMonitoring() {
                           </span>
                         </div>
                         {(row.review_status === 'needs_review' || (row.record_source === 'automatic' && row.status === 'absent')) && canManageDiscipline && (
-                          <button
+                          <button aria-haspopup="dialog"
                             type="button"
                             onClick={() => {
                               setReviewTarget(row);

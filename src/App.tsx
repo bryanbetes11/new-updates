@@ -1,3 +1,4 @@
+import { glassExitDuration } from './hooks/useGlassOrigin';
 import { DesktopNotificationBridge } from './components/DesktopNotificationBridge';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -497,7 +498,7 @@ function DesktopDetailModal({
     setOpen(false);
     closeTimer.current = setTimeout(() => {
       navigate(`${backgroundLocation.pathname}${backgroundLocation.search}${backgroundLocation.hash}`, { replace: true });
-    }, 200);
+    }, glassExitDuration());
   };
 
   return (

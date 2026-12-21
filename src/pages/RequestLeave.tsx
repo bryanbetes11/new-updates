@@ -157,7 +157,7 @@ export function RequestLeave() {
                 <p className="text-sm font-semibold text-gray-500 dark:text-white/70">No leave requests yet.</p>
               )}
             </div>
-            <button
+            <button aria-haspopup="dialog"
               type="button"
               onClick={() => setShowModal(true)}
               className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full px-5 text-[12px] font-black text-white shadow-[0_12px_28px_-16px_rgba(180,83,9,0.9)] transition-all active:scale-[0.97]"
@@ -196,7 +196,7 @@ export function RequestLeave() {
                 title="No leave requests"
                 description="Submit a leave request to let leaders know when you're unavailable."
                 action={
-                  <button type="button" onClick={() => setShowModal(true)} className="btn-primary min-h-11">
+                  <button aria-haspopup="dialog" type="button" onClick={() => setShowModal(true)} className="btn-primary min-h-11">
                     <Plus className="h-4 w-4" /> Request Leave
                   </button>
                 }
@@ -279,7 +279,7 @@ export function RequestLeave() {
                     {(a.status === 'pending' || a.status === 'approved') && (
                       <div className="flex items-center gap-1 shrink-0">
                         {a.status === 'pending' && (
-                          <button
+                          <button aria-haspopup="dialog"
                             type="button"
                             onClick={() => setShowModal(true)}
                             className="h-11 w-11 rounded-xl flex items-center justify-center text-gray-400 dark:text-white/30 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/[0.12] transition-colors"
@@ -290,7 +290,7 @@ export function RequestLeave() {
                           </button>
                         )}
                         {a.status === 'pending' && (
-                          <button
+                          <button aria-haspopup="dialog"
                             type="button"
                             onClick={() => setConfirmAction({ id: a.id, type: 'delete', displayDate })}
                             className="h-11 w-11 rounded-xl flex items-center justify-center text-gray-400 dark:text-white/30 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-500/[0.12] transition-colors"
@@ -301,7 +301,7 @@ export function RequestLeave() {
                           </button>
                         )}
                         {a.status === 'approved' && (
-                          <button
+                          <button aria-haspopup="dialog"
                             type="button"
                             onClick={() => setConfirmAction({ id: a.id, type: 'withdraw', displayDate })}
                             className="h-11 w-11 rounded-xl flex items-center justify-center text-gray-400 dark:text-white/30 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-500/[0.12] transition-colors"

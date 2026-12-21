@@ -341,6 +341,7 @@ function AttendanceStatusPicker({ currentStatus, onSelect }: AttendanceStatusPic
                 <button
                   type="button"
                   key={s}
+                  aria-haspopup={s === "excused" ? "dialog" : undefined}
                   onClick={() => { onSelect(s); setOpen(false); }}
                   role="menuitemradio"
                   aria-checked={currentStatus === s}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { BookOpen, CalendarDays, Heart, Lightbulb, Music2, Sparkles, Users, Video, Zap } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { hasArtworkArtist } from '../lib/songArtworkEligibility';
@@ -19,6 +19,7 @@ interface EventArtworkProps {
   artworkUrls?: string[];
   songs?: EventArtworkSong[] | null;
   className?: string;
+  fallback?: ReactNode;
   onArtworkUrlsChange?: (urls: string[]) => void;
 }
 
@@ -213,7 +214,7 @@ function ArtworkTile({ url, onFailure }: { url: string; onFailure: (url: string)
   );
 }
 
-export function EventArtwork({ eventType, title, artworkUrls = [], songs = null, className = '', onArtworkUrlsChange }: EventArtworkProps) {
+export function EventArtwork({ eventType, title, artworkUrls = [], songs = null, className = '', fallback, onArtworkUrlsChange }: EventArtworkProps) {
   const cacheScope = useNativeImageCacheScope();
   const meta = getEventArtworkMeta(eventType, title);
   const Icon = meta.icon;
@@ -290,6 +291,10 @@ export function EventArtwork({ eventType, title, artworkUrls = [], songs = null,
         </div>
       </div>
     );
+  }
+
+  if (fallback) {
+    return <div className={`relative isolate shrink-0 overflow-hidden ${className}`}>{fallback}</div>;
   }
 
   return (

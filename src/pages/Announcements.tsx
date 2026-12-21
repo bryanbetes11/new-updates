@@ -20,6 +20,7 @@ import { ReactionFlightAnimation } from '../components/ReactionFlightAnimation';
 import type { Announcement, AnnouncementReaction, AnnouncementPin, AnnouncementView } from '../types';
 import { withRequestTimeout } from '../lib/requestTimeout';
 import { groupEmojiReactions } from '../lib/reactions';
+import { getAnnouncementPreview } from '../lib/announcementPreview';
 import { playInteractionSound } from '../lib/interactionSounds';
 
 type AnnouncementWithBlocks = Announcement & {
@@ -412,23 +413,6 @@ export function Announcements() {
     { id: 'urgent', label: 'Urgent', count: urgentCount },
   ];
 
-  const getPreviewText = (a: AnnouncementWithBlocks) => {
-    const blocks = a.content_blocks;
-    const text = blocks && blocks.length > 0 ? blocks.find(b => b.type === 'text')?.content || '' : a.content;
-    return text
-      .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-      .replace(/```[\s\S]*?```/g, ' ')
-      .replace(/`([^`]+)`/g, '$1')
-      .replace(/(\*\*|__)(.*?)\1/g, '$2')
-      .replace(/~~(.*?)~~/g, '$1')
-      .replace(/\*([^*]+)\*/g, '$1')
-      .replace(/^\s{0,3}(?:#{1,6}|>|[-+])\s+/gm, '')
-      .replace(/\\([\\`*_[\]{}()#+\-.!>])/g, '$1')
-      .replace(/\s+/g, ' ')
-      .trim();
-  };
-
   if (loading) return <div className="page-container"><AnnouncementsSkeleton /></div>;
 
   return (
@@ -437,7 +421,7 @@ export function Announcements() {
       <div className="app-content-shell desktop-announcements-page relative space-y-4 pb-6 pt-4 sm:pt-5">
 
         <DesktopPageHeading eyebrow="Communication" title="Announcements" description="Updates and conversations for your ministry team." action={canCreateAnnouncement ? (
-          <button type="button" onClick={openCreateAnnouncement} className="desktop-create-announcement inline-flex h-10 items-center gap-2 px-4 text-[12px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+          <button aria-haspopup="dialog" type="button" onClick={openCreateAnnouncement} className="desktop-create-announcement inline-flex h-10 items-center gap-2 px-4 text-[12px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
             <Plus className="h-4 w-4" /> Create Announcement
           </button>
         ) : undefined} />
@@ -500,7 +484,7 @@ export function Announcements() {
             icon={<Megaphone className="h-8 w-8" />}
             title="No announcements"
             description="Be the first to share something with the team."
-            action={canCreateAnnouncement ? <button type="button" onClick={openCreateAnnouncement} className="btn-primary min-h-11"><Plus className="h-4 w-4" /> Post Announcement</button> : undefined}
+            action={canCreateAnnouncement ? <button aria-haspopup="dialog" type="button" onClick={openCreateAnnouncement} className="btn-primary min-h-11"><Plus className="h-4 w-4" /> Post Announcement</button> : undefined}
           />
         ) : (
           <motion.div
@@ -593,7 +577,7 @@ export function Announcements() {
                               {a.title}
                             </p>
                             <p className="mt-0.5 line-clamp-1 text-[12px] leading-5 text-white/56 sm:text-[13px]">
-                              {getPreviewText(a)}
+                              {getAnnouncementPreview(a)}
                             </p>
                             <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] font-semibold text-white/42 sm:mt-2 sm:text-[11px]">
                               <div className="flex min-w-0 items-center gap-1.5">
@@ -623,6 +607,7 @@ export function Announcements() {
 
                     <button
                       type="button"
+                      aria-haspopup="dialog"
                       className="desktop-announcement-summary hidden min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#4775e8] lg:grid"
                       onClick={() => openAnnouncement(a.id)}
                       aria-label={`Open announcement ${a.title}`}
@@ -633,7 +618,7 @@ export function Announcements() {
                           <strong className="truncate">{a.title}</strong>
                           {isPinned && <Pin className="h-3.5 w-3.5 shrink-0 text-[#4775e8]" aria-label="Pinned" />}
                         </div>
-                        <p className="truncate">{getPreviewText(a)}</p>
+                        <p className="truncate">{getAnnouncementPreview(a)}</p>
                       </div>
                       <div className="desktop-announcement-urgency min-w-0">
                         {a.priority === 'normal'
@@ -740,7 +725,7 @@ export function Announcements() {
                       </div>
 
                       <div className="ml-auto flex shrink-0 items-center gap-1.5 pl-1">
-                        <button
+                        <button aria-haspopup="dialog"
                           type="button"
                           onClick={event => void handleOpenViewers(event, a)}
                           className="inline-flex h-11 min-w-12 items-center justify-center gap-1.5 rounded-full bg-white/[0.065] px-3 text-xs font-bold text-white/65 ring-1 ring-white/[0.07] transition-all hover:bg-white/[0.11] hover:text-white active:scale-[0.95] sm:h-9"

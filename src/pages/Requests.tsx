@@ -512,13 +512,13 @@ export function Requests({ embedded }: RequestsProps = {}) {
                       display="badge"
                     />
                     <div className="flex gap-2 lg:flex-col">
-                      <button
+                      <button aria-haspopup="dialog"
                         onClick={() => openApprovalModal(request, false)}
                         className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 text-[12px] font-semibold text-red-700 transition-colors hover:bg-red-100 active:scale-[0.97] dark:border-red-500/25 dark:bg-red-500/[0.12] dark:text-red-300 dark:hover:bg-red-500/[0.18]"
                       >
                         <X className="h-3.5 w-3.5" /> Deny
                       </button>
-                      <button
+                      <button aria-haspopup="dialog"
                         onClick={() => openApprovalModal(request, true)}
                         className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-[12px] font-semibold text-white transition-all active:scale-[0.97]"
                         style={{ background: 'linear-gradient(135deg,#16a34a,#15803d)', boxShadow: '0 3px 10px rgba(22,163,74,0.3)' }}

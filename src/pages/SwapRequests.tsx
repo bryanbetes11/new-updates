@@ -231,13 +231,13 @@ export function SwapRequests({ embedded }: Props) {
 
                   {/* Actions */}
                   <div className="flex gap-2 px-5 py-3.5 border-t border-gray-100 dark:border-white/[0.06]">
-                    <button
+                    <button aria-haspopup="dialog"
                       onClick={() => { setReviewModal({ request: req, approved: false }); setReviewNote(''); }}
                       className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 text-[12px] font-bold text-red-600 transition-colors hover:bg-red-100 dark:border-red-500/20 dark:bg-red-500/[0.10] dark:text-red-400 dark:hover:bg-red-500/[0.16]"
                     >
                       <X className="h-3.5 w-3.5" /> Decline
                     </button>
-                    <button
+                    <button aria-haspopup="dialog"
                       onClick={() => { setReviewModal({ request: req, approved: true }); setReviewNote(''); }}
                       className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 text-[12px] font-bold text-emerald-700 transition-colors hover:bg-emerald-100 dark:border-emerald-500/20 dark:bg-emerald-500/[0.10] dark:text-emerald-300 dark:hover:bg-emerald-500/[0.16]"
                     >

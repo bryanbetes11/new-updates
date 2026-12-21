@@ -1,7 +1,12 @@
+import { GlassMotionPanel } from './GlassMotionPanel';
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isDesktopApp } from '../lib/desktopPlatform';
 import { useNavigate, useLocation } from "react-router-dom";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { GlassTabBar, type SearchOrigin } from "./GlassTabBar";
+import { GlassRefraction } from "./GlassRefraction";
+import { Bell, CalendarCheck, CalendarClock, CalendarOff, LayoutDashboard, Megaphone, QrCode as AttendanceQrScanIcon } from "./ServeIcons";
+import "./NavigationGlass.css";
 import {
   ArrowLeftRight,
   BookOpen,
@@ -73,7 +78,7 @@ import {
   TeamNavIcon,
   VideosNavIcon,
   type NavigationIcon as NavIcon,
-} from "./PhosphorNavIcons";
+} from "./NavigationIcons";
 type GlobalSearchKind = "event" | "song" | "setlist" | "person" | "page";
 interface GlobalSearchResult {
   id: string;
@@ -86,29 +91,6 @@ interface SearchAnchorRect {
   left: number;
   top: number;
   width: number;
-}
-
-function AttendanceQrScanIcon({ className = "" }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 28 28"
-      fill="none"
-      aria-hidden="true"
-      className={className}
-    >
-      <path
-        d="M10 3.5H7A3.5 3.5 0 0 0 3.5 7v3M18 3.5h3A3.5 3.5 0 0 1 24.5 7v3M24.5 18v3a3.5 3.5 0 0 1-3.5 3.5h-3M10 24.5H7A3.5 3.5 0 0 1 3.5 21v-3"
-        stroke="currentColor"
-        strokeWidth="2.25"
-        strokeLinecap="round"
-      />
-      <rect x="8" y="8" width="4.5" height="4.5" rx="1.1" stroke="currentColor" strokeWidth="1.9" />
-      <rect x="15.5" y="15.5" width="4.5" height="4.5" rx="1.1" stroke="currentColor" strokeWidth="1.9" />
-      <path d="M16 8h4v4M8 16h4v4M16 12h2M12 16v2" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M5.5 14h17" stroke="currentColor" strokeWidth="1.15" strokeLinecap="round" opacity="0.48" />
-      <circle cx="14" cy="14" r="1.25" fill="#34d399" />
-    </svg>
-  );
 }
 
 interface NavItem {
@@ -153,7 +135,7 @@ const mobileNavItems: NavItem[] = ([
   { path: "/dashboard", label: "Home", icon: HomeNavIcon, exact: true },
   {
     path: "/events",
-    label: "Events",
+    label: "Schedule",
     icon: EventsNavIcon,
     badgeKey: "events",
     badgeColor: "red",
@@ -206,26 +188,13 @@ const sidebarMainItems: NavItem[] = ([
   },
 ] satisfies NavItem[]).filter(item => MESSENGER_ENABLED || item.path !== '/messages');
 
-function MobileBadge({
-  count,
-  color,
-}: {
-  count: number;
-  color?: "red" | "blue" | "amber";
-}) {
-  if (count <= 0) return null;
-  const bg =
-    color === "blue"
-      ? "bg-blue-500"
-      : color === "amber"
-        ? "bg-amber-500"
-        : "bg-red-500";
+function MenuMark() {
   return (
-    <span
-      className={`absolute -top-0.5 -right-0.5 flex items-center justify-center min-w-[15px] h-[15px] px-1 rounded-full ${bg} text-white text-[9px] font-bold leading-none shadow-sm`}
-    >
-      {count > 9 ? "9+" : count}
-    </span>
+    <svg className="menu-mark" width="28" height="28" viewBox="0 0 28 28" aria-hidden="true" fill="currentColor">
+      <rect x="3" y="12.6" width="22" height="2.8" rx="1.4" />
+      <rect x="3" y="12.6" width="22" height="2.8" rx="1.4" />
+      <rect x="3" y="12.6" width="22" height="2.8" rx="1.4" />
+    </svg>
   );
 }
 
@@ -328,6 +297,7 @@ export function Navigation({
     canApproveLeave,
     profile,
     signOut,
+    organization,
     savedAccounts,
     addSavedAccount,
     switchAccount,
@@ -350,7 +320,6 @@ export function Navigation({
     getStoredMobileNavStyle,
   );
   const [savingNavStyle, setSavingNavStyle] = useState(false);
-  const [drawerPanel, setDrawerPanel] = useState<"menu" | "settings">("menu");
   const isMobileSettingsRoute = location.pathname === '/settings';
   const smartBackFromSettings = useSmartBack('/dashboard');
   const [switchingAccountId, setSwitchingAccountId] = useState<string | null>(
@@ -367,6 +336,10 @@ export function Navigation({
   const [showAddPassword, setShowAddPassword] = useState(false);
   const [addAccountLoading, setAddAccountLoading] = useState(false);
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const [searchOrigin, setSearchOrigin] = useState<SearchOrigin>();
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [searchFailed, setSearchFailed] = useState(false);
+  const searchScrollRef = useRef<HTMLDivElement>(null);
   const [globalSearchQuery, setGlobalSearchQuery] = useState("");
   const [globalSearchResults, setGlobalSearchResults] = useState<
     GlobalSearchResult[]
@@ -376,13 +349,11 @@ export function Navigation({
     useState<SearchAnchorRect | null>(null);
   const [desktopProfileOpen, setDesktopProfileOpen] = useState(false);
   const [touchPreviewPath, setTouchPreviewPath] = useState<string | null>(null);
-  const mobileMenuScrollRef = useRef<HTMLDivElement | null>(null);
   const mobileSettingsScrollRef = useRef<HTMLDivElement | null>(null);
   const globalSearchInputRef = useRef<HTMLInputElement | null>(null);
   const globalSearchMobileInputRef = useRef<HTMLInputElement | null>(null);
   const globalSearchFormRef = useRef<HTMLFormElement | null>(null);
   const globalSearchDialogRef = useRef<HTMLDivElement | null>(null);
-  const mobileMenuScrollTopRef = useRef(0);
   const mobileSettingsScrollTopRef = useRef(0);
 
   useEffect(() => {
@@ -415,7 +386,7 @@ export function Navigation({
         return true;
       }
       if (item.path === "/library") {
-        return ["/library", "/songs", "/sets"].some((p) =>
+        return ["/library", "/songs", "/sets", "/videos"].some((p) =>
           location.pathname.startsWith(p),
         );
       }
@@ -462,23 +433,20 @@ export function Navigation({
   }, [user?.id]);
 
   useEffect(() => {
-    if (isMobileSettingsRoute) {
-      setDrawerPanel('settings');
-      if (!mobileOpen) onMobileOpenChange(true);
-    } else if (!mobileOpen) {
-      setDrawerPanel('menu');
+    if (isMobileSettingsRoute && !mobileOpen && window.matchMedia("(max-width: 1023px)").matches) {
+      onMobileOpenChange(true);
     }
   }, [isMobileSettingsRoute, mobileOpen, onMobileOpenChange]);
 
   const closeMobileSettings = () => {
+    onMobileOpenChange(false);
     if (isMobileSettingsRoute) {
-      onMobileOpenChange(false);
-      setDrawerPanel('menu');
       smartBackFromSettings();
       return;
     }
-
-    setDrawerPanel('menu');
+    setSearchOrigin(undefined);
+    setGlobalSearchQuery("");
+    setMobileSearchOpen(true);
   };
 
   useEffect(() => {
@@ -503,6 +471,7 @@ export function Navigation({
       // before the document-level click listener observes it. Play the shared
       // cue here while this is still the active user gesture.
       playGlobalClickSound();
+      setMobileSearchOpen(false);
       void preloadRoute(path);
       navigate(path);
       if (collapseAfterNavigate) onCollapsedChange(true);
@@ -513,23 +482,9 @@ export function Navigation({
   );
 
   useEffect(() => {
-    if (!mobileOpen) return;
-
-    const target =
-      drawerPanel === "settings"
-        ? mobileSettingsScrollRef.current
-        : mobileMenuScrollRef.current;
-    const savedTop =
-      drawerPanel === "settings"
-        ? mobileSettingsScrollTopRef.current
-        : mobileMenuScrollTopRef.current;
-
-    if (!target) return;
-
-    window.requestAnimationFrame(() => {
-      if (target) target.scrollTop = savedTop;
-    });
-  }, [drawerPanel, mobileOpen]);
+    const panel = mobileSettingsScrollRef.current;
+    if (mobileOpen && panel) panel.scrollTop = mobileSettingsScrollTopRef.current;
+  }, [mobileOpen]);
 
   const getBadgeCount = (item: NavItem) => {
     if (!item.badgeKey) return 0;
@@ -559,17 +514,22 @@ export function Navigation({
     });
   }, []);
 
-  const openGlobalSearch = useCallback(() => {
+  const openGlobalSearch = useCallback((origin?: SearchOrigin) => {
+    if (!window.matchMedia("(min-width: 1024px)").matches) {
+      if (mobileOpen) return;
+      if (mobileSearchOpen) {
+        globalSearchMobileInputRef.current?.focus();
+      } else {
+        setGlobalSearchQuery("");
+        setSearchOrigin(origin);
+        setMobileSearchOpen(true);
+      }
+      return;
+    }
     updateGlobalSearchAnchor();
     setGlobalSearchOpen(true);
-    window.setTimeout(() => {
-      if (window.matchMedia("(min-width: 1024px)").matches) {
-        globalSearchInputRef.current?.focus();
-      } else {
-        globalSearchMobileInputRef.current?.focus();
-      }
-    }, 0);
-  }, [updateGlobalSearchAnchor]);
+    globalSearchInputRef.current?.focus();
+  }, [updateGlobalSearchAnchor, mobileOpen, mobileSearchOpen]);
 
   const scheduleGlobalSearchOpen = useCallback(() => {
     window.setTimeout(openGlobalSearch, 0);
@@ -635,9 +595,15 @@ export function Navigation({
   }, [closeGlobalSearch, globalSearchOpen, updateGlobalSearchAnchor]);
 
   useEffect(() => {
-    if (!globalSearchOpen) return;
+    if (!globalSearchOpen && !mobileSearchOpen) return;
+    setSearchFailed(false);
 
     const query = globalSearchQuery.trim();
+    if (mobileSearchOpen) {
+      setGlobalSearchResults([]);
+      setGlobalSearchLoading(query.length >= 2);
+      if (query.length < 2) return;
+    }
     if (query.length < 2) {
       setGlobalSearchLoading(false);
       setGlobalSearchResults([
@@ -712,6 +678,8 @@ export function Navigation({
           ]);
 
         if (cancelled) return;
+        setSearchFailed(Boolean(eventsRes.error || songsRes.error || profilesRes.error || setlistsRes.error));
+
 
         const eventResults: GlobalSearchResult[] = (
           (eventsRes.data || []) as Array<{
@@ -826,6 +794,8 @@ export function Navigation({
             ...personResults,
           ].slice(0, 12),
         );
+      } catch {
+        if (!cancelled) setSearchFailed(true);
       } finally {
         if (!cancelled) setGlobalSearchLoading(false);
       }
@@ -835,7 +805,7 @@ export function Navigation({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [globalSearchOpen, globalSearchQuery]);
+  }, [globalSearchOpen, globalSearchQuery, mobileSearchOpen]);
 
   const sidebarManagementItems: NavItem[] = [
     {
@@ -885,17 +855,23 @@ export function Navigation({
   const fullName =
     `${profile?.first_name || ""} ${profile?.last_name || ""}`.trim();
 
-  const useDockedMobileNav = mobileNavStyle === "docked";
-  const bottomNavItems: Array<NavItem & { tabletPortraitOnly?: boolean }> = mobileNavItems;
-  const hideMobileChrome = mobileChromeHidden && !mobileOpen;
-  const hideBottomMobileNav = hideMobileChrome;
-  // Leave the shared mobile navigation untransformed while idle. On WebKit
-  // PWAs, even translateX(0) / translateY(0) can promote this sibling of the
-  // fixed header into the same softened compositing layer.
-  const mobileNavTransform =
-    mobileOpen || hideBottomMobileNav
-      ? `${mobileOpen ? "translateX(min(82vw, 340px))" : ""} ${hideBottomMobileNav ? "translateY(calc(100% + 10px))" : ""}`.trim()
-      : undefined;
+  // A review link changes this tab only. The saved preference still drives normal sessions.
+  const [previewNav, setPreviewNav] = useState(() => import.meta.env.DEV
+    ? new URLSearchParams(window.location.search).get('previewNav') : null);
+  const useDockedMobileNav = previewNav === 'floating' ? false : previewNav === 'docked' || mobileNavStyle === 'docked';
+  const bottomNavItems: NavItem[] = [
+    ...mobileNavItems.filter(item => ['/dashboard', '/events', '/library'].includes(item.path)),
+    ...mobileNavItems.filter(item => item.path === (MESSENGER_ENABLED ? '/messages' : '/announcements')),
+  ];
+  const matchedIndex = bottomNavItems.findIndex(isActive);
+  // The field and the menu glyph share one spring. The modal remains mounted
+  // for 200ms on dismissal so the reverse animation can finish.
+  const searchTransition = prefersReducedMotion
+    ? { duration: 0 }
+    : mobileSearchOpen
+      ? { type: 'spring' as const, stiffness: 270, damping: 25, mass: 0.9 }
+      : { duration: 0.19, ease: 'easeInOut' as const };
+  const hideBottomMobileNav = mobileChromeHidden && !mobileSearchOpen;
   const mobileTitle = location.pathname.startsWith("/events")
     ? "Events"
     : location.pathname.startsWith("/announcements")
@@ -946,6 +922,7 @@ export function Navigation({
     setSavingNavStyle(true);
     try {
       await saveMobileNavStylePreference(user.id, style);
+      setPreviewNav(null);
       setMobileNavStyle(style);
       toast(
         "success",
@@ -1051,7 +1028,7 @@ export function Navigation({
   };
 
   const baseProfileMenuItems: Array<{
-    icon: LucideIcon;
+    icon: LucideIcon | NavIcon;
     label: string;
     desc: string;
     path?: string;
@@ -1059,7 +1036,6 @@ export function Navigation({
     badge?: number;
     color: string;
     action?: () => void;
-    keepDrawerOpen?: boolean;
   }> = [
     {
       icon: User,
@@ -1070,7 +1046,7 @@ export function Navigation({
       color: "#10b981",
     },
     {
-      icon: Settings,
+      icon: RefreshCw,
       label: "App updates",
       desc: "Check for updates and saved content",
       path: "/settings/app",
@@ -1118,7 +1094,7 @@ export function Navigation({
       color: "#10b981",
     },
     {
-      icon: Calendar,
+      icon: CalendarOff,
       label: "Request Leave",
       desc: "Submit unavailability",
       path: "/request-leave",
@@ -1129,7 +1105,7 @@ export function Navigation({
 
   const leadershipMenuItems: typeof baseProfileMenuItems = [
     {
-      icon: Calendar,
+      icon: CalendarClock,
       label: "Leave Queue",
       desc: "Review leave requests",
       path: "/leadership/leave",
@@ -1186,24 +1162,113 @@ export function Navigation({
     desc: "Navigation, accounts, notifications",
     show: true,
     color: "#94a3b8",
-    action: () => {
-      setDrawerPanel('settings');
-    },
-    keepDrawerOpen: true,
+    path: "/settings",
+    action: () => onMobileOpenChange(true),
   };
 
   const primaryMenuItems = baseProfileMenuItems.filter((item) => item.show);
-  const mobileLibraryMenuItems = ["Songs", "Sets", "Videos"]
-    .map((label) => primaryMenuItems.find((item) => item.label === label))
-    .filter((item): item is (typeof primaryMenuItems)[number] => Boolean(item));
+  const assignmentsItem: (typeof primaryMenuItems)[number] = {
+    icon: CalendarCheck, label: "My assignments", desc: "Your schedule and responses",
+    path: "/my-assignments", show: true, color: "#087553",
+  };
+  const leadershipItems: typeof primaryMenuItems = [
+    ...(isLeader ? [{ icon: LayoutDashboard, label: "Overview", desc: "Leadership tools", show: true, color: "#087553", path: "/leadership/overview" }] : []),
+    ...leadershipMenuItems,
+    ...adminMenuItems,
+  ];
+  const newsItem: (typeof primaryMenuItems)[number] = {
+    icon: Megaphone, label: "News", desc: "Announcements", path: "/announcements",
+    badge: unread.announcements, show: true, color: "#087553",
+  };
+  const headerItems: typeof primaryMenuItems = [
+    { icon: AttendanceQrScanIcon, label: "Scan QR", desc: "Attendance", path: "/attendance/scan", show: true, color: "#087553" },
+    { icon: Bell, label: "Inbox", desc: "Notifications", path: "/notifications", show: true, color: "#087553" },
+  ];
 
-  const openProfileMenuAction = (item: (typeof primaryMenuItems)[number]) => {
-    if (item.action) {
-      if (!item.keepDrawerOpen) onMobileOpenChange(false);
-      item.action();
-      return;
+  // The menu supplements the visible tabs and header. Chat has its own header.
+  const menuGroups = [
+    { title: "My team", items: [
+      assignmentsItem,
+      ...primaryMenuItems.filter(item => item.path === "/request-leave"),
+      ...(!bottomNavItems.some(tab => tab.path === newsItem.path) ? [newsItem] : []),
+      ...(hideMobileHeader ? headerItems : []),
+    ] },
+    { title: "Leadership", items: leadershipItems, grid: true },
+    { title: "Account", items: primaryMenuItems.filter(item => item.action) },
+  ];
+
+  // Search still reaches tabs, Library views, header shortcuts and nested settings.
+  const term = globalSearchQuery.trim().toLowerCase();
+  const destinations = [
+    ...primaryMenuItems,
+    assignmentsItem,
+    ...leadershipItems,
+    settingsMenuItem,
+    { label: "Privacy & Account", desc: "Security and account controls", path: "/settings/privacy" },
+    { label: "Sound & Feedback", desc: "Interaction sounds", path: "/settings/sounds" },
+    ...sidebarMainItems.map(({ label, path }) => ({
+      label, path,
+      desc: path === "/events" ? "Schedule, events and services" :
+        path === "/messages" ? "Team messages" :
+        path === newsItem.path ? newsItem.label : "Dashboard",
+    })),
+    { label: "Library", desc: "Songs, sets and videos", path: "/library" },
+    ...headerItems,
+  ];
+  const pages: GlobalSearchResult[] = destinations.flatMap(({ label, desc, path }) => {
+    if (!path) return [];
+    if (term ? !(label + " " + desc).toLowerCase().includes(term)
+             : !["/events", "/songs", "/sets", "/leadership/team"].includes(path)) return [];
+    return [{ id: "page-" + path, kind: "page", title: label, subtitle: desc, path }];
+  });
+  const searchItems = [...pages, ...(term.length >= 2 ? globalSearchResults : [])];
+  const handleSearchKey = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "ArrowDown" && searchItems.length) {
+      event.preventDefault();
+      document.querySelector<HTMLButtonElement>("#search-list button")?.focus();
     }
-    if (item.path) handleNav(item.path);
+    if (event.key === "Escape" && globalSearchQuery) {
+      event.preventDefault();
+      event.stopPropagation();
+      setGlobalSearchQuery("");
+    }
+  };
+  const searchList = (
+    <section id="search-list" aria-label="Search results"
+      onKeyDown={(event) => {
+        if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+        event.preventDefault();
+        const buttons = Array.from(event.currentTarget.querySelectorAll("button"));
+        const index = buttons.findIndex(button => button === event.target);
+        const next = index + (event.key === "ArrowDown" ? 1 : -1);
+        if (next < 0) (mobileSearchOpen ? globalSearchMobileInputRef : globalSearchInputRef).current?.focus();
+        else buttons[next]?.focus();
+      }}>
+      <h3 role="status">
+        {!term ? "Quick links" : globalSearchLoading ? "Searching…" :
+          searchItems.length ? searchItems.length + (searchItems.length === 1 ? " result" : " results") :
+          term.length < 2 ? "Type another letter to search" : searchFailed ? "Search unavailable" : "No results"}
+      </h3>
+      {searchFailed && <p className="muted">Some results couldn’t load. Check your connection and try again.</p>}
+      {!globalSearchLoading && !searchFailed && !searchItems.length && term.length >= 2 &&
+        <p className="muted">Try a service, song, person or tool.</p>}
+      {searchItems.map((item) => {
+        const { icon: Icon, label } = globalSearchTypeMeta[item.kind];
+        return (
+          <button type="button" key={item.id} onClick={() => handleGlobalResultSelect(item)}>
+            <Icon aria-hidden />
+            <span>{item.title}<small>{item.kind !== "page" && label + " · "}{item.subtitle}</small></span>
+            <ChevronRight aria-hidden />
+          </button>
+        );
+      })}
+    </section>
+  );
+
+  const openSearchAction = (item: (typeof primaryMenuItems)[number]) => {
+    setMobileSearchOpen(false);
+    if (item.action) item.action();
+    else if (item.path) handleNav(item.path);
   };
 
   const renderNavItem = (item: NavItem, isCollapsed: boolean) => {
@@ -1453,7 +1518,7 @@ export function Navigation({
                   Saved on this device.
                 </h3>
               </div>
-              <button
+              <button aria-haspopup="dialog"
                 type="button"
                 onClick={handleAddAnotherAccount}
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-400 text-emerald-950 shadow-[0_10px_22px_-12px_rgba(16,185,129,0.8)]"
@@ -1516,7 +1581,7 @@ export function Navigation({
               })}
             </div>
 
-            <button
+            <button aria-haspopup="dialog"
               type="button"
               onClick={handleAddAnotherAccount}
               className="mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-2xl border border-black/[0.08] bg-white/70 text-[12px] font-black text-gray-700 transition-colors hover:bg-white dark:border-white/[0.08] dark:bg-white/[0.045] dark:text-gray-100 dark:hover:bg-white/[0.075]"
@@ -1641,9 +1706,9 @@ export function Navigation({
               <X className="h-4 w-4" />
             </button>
           ) : (
-            <button
+            <button aria-haspopup="dialog"
               type="button"
-              onClick={openGlobalSearch}
+              onClick={() => openGlobalSearch()}
               className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-bold text-slate-500 transition-colors hover:text-slate-900 dark:border-white/[0.08] dark:bg-white/[0.05] dark:text-white/46 dark:hover:bg-white/[0.09] dark:hover:text-white"
               aria-label="Open search"
             >
@@ -1748,7 +1813,7 @@ export function Navigation({
                       Switch without signing out
                     </p>
                   </div>
-                  <button
+                  <button aria-haspopup="dialog"
                     type="button"
                     onClick={handleAddAnotherAccount}
                     className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-400 text-emerald-950 transition-colors hover:bg-emerald-300"
@@ -1764,7 +1829,7 @@ export function Navigation({
                       <p className="text-[12px] font-semibold text-white/55">
                         No other saved accounts yet.
                       </p>
-                      <button
+                      <button aria-haspopup="dialog"
                         type="button"
                         onClick={handleAddAnotherAccount}
                         className="mt-2 text-[11px] font-black text-emerald-300 transition-colors hover:text-emerald-200"
@@ -1848,12 +1913,8 @@ export function Navigation({
               onPointerDown={closeGlobalSearch}
               onClick={closeGlobalSearch}
             />
-            <motion.div
+            <GlassMotionPanel
               ref={globalSearchDialogRef}
-              initial={false}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 0, scale: 1, transition: { duration: 0 } }}
-              transition={{ duration: 0.1, ease: [0.22, 1, 0.36, 1] }}
               style={
                 globalSearchAnchorRect
                   ? {
@@ -1867,30 +1928,6 @@ export function Navigation({
               role="dialog"
               aria-label="Global search"
             >
-              <div className="border-b border-white/[0.07] p-3 lg:hidden">
-                <div className="flex h-11 items-center gap-3 rounded-[0.65rem] border border-[#d3d4dd] bg-[#f1f2f6] px-3 dark:border-white/[0.10] dark:bg-[#181818]">
-                  <Search className="h-5 w-5 shrink-0 text-white/60" />
-                  <input
-                    ref={globalSearchMobileInputRef}
-                    value={globalSearchQuery}
-                    onChange={(event) =>
-                      setGlobalSearchQuery(event.target.value)
-                    }
-                    className="min-w-0 flex-1 bg-transparent text-[14px] font-semibold text-[#474a65] outline-none placeholder:text-[#62657b] dark:text-white dark:placeholder:text-white/42"
-                    placeholder="Search events, songs, people, sets..."
-                    aria-label="Search"
-                  />
-                  <button
-                    type="button"
-                    onClick={closeGlobalSearch}
-                    className="flex h-8 w-8 items-center justify-center rounded-full text-white/50 hover:bg-white/[0.08] hover:text-white"
-                    aria-label="Close search"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-
               <div className="max-h-[min(68vh,540px)] overflow-y-auto p-2">
                 <div className="flex items-center justify-between px-2 pb-2 pt-1">
                   <p className="text-[10px] font-black uppercase tracking-[0.16em] text-white/36">
@@ -1945,7 +1982,7 @@ export function Navigation({
                   </div>
                 )}
               </div>
-            </motion.div>
+            </GlassMotionPanel>
           </>
         )}
       </AnimatePresence>
@@ -1976,14 +2013,7 @@ export function Navigation({
         }}
       >
         <div className="relative z-10 flex h-14 w-full items-center justify-between gap-2 bg-white px-4 pb-0 dark:bg-[#050505]">
-          <button
-            onClick={() => {
-              setDrawerPanel("menu");
-              onMobileOpenChange(true);
-            }}
-            className="flex min-w-0 items-center gap-2 rounded-2xl px-1.5 py-1.5 text-left transition-colors hover:bg-white/[0.06]"
-            aria-label="Open account menu"
-          >
+          <div className="flex min-w-0 items-center gap-2 px-1.5 py-1.5">
             <Avatar
               src={profile?.avatar_url}
               firstName={profile?.first_name || "?"}
@@ -1996,7 +2026,7 @@ export function Navigation({
                 {mobileTitle}
               </p>
             </div>
-          </button>
+          </div>
 
           <div className="relative z-20 flex items-center gap-1">
             <NotificationBell />
@@ -2012,283 +2042,17 @@ export function Navigation({
         </div>
       </div>
 
-      <AnimatePresence>
-        {mobileOpen && !hideMobileAll && !hideMobileHeader && (
-          <>
-            {!isMobileSettingsRoute && <motion.button
-              aria-label="Close account menu"
-              className="fixed inset-0 z-[45] bg-black/42 backdrop-blur-[2px] backdrop-saturate-75 touch-action-none lg:hidden"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.18 }}
-              onClick={() => onMobileOpenChange(false)}
-            />}
-            <motion.aside
-              className={`fixed inset-y-0 left-0 z-[70] overflow-hidden touch-action-none bg-white text-slate-900 dark:bg-[#121212] dark:text-white lg:hidden ${isMobileSettingsRoute ? 'w-full' : 'w-[min(82vw,340px)] shadow-[24px_0_70px_-44px_rgba(0,0,0,0.9)]'}`}
-              style={{ overscrollBehaviorY: "none" }}
-              initial={{ x: isMobileSettingsRoute ? '100%' : '-100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: isMobileSettingsRoute ? '100%' : '-100%' }}
-              transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-            >
-              <div className="flex h-full min-h-0 flex-col">
-                {drawerPanel === "settings" ? (
-                  renderMobileSettingsPanel()
-                ) : (
-                  <>
-                    <div
-                      className="border-b border-black/[0.06] px-5 pb-5 dark:border-white/[0.08]"
-                      style={{
-                        paddingTop: "calc(env(safe-area-inset-top) + 1.6rem)",
-                      }}
-                    >
-                      <div className="flex items-center gap-4">
-                        <Avatar
-                          src={profile?.avatar_url}
-                          firstName={profile?.first_name || "?"}
-                          lastName={profile?.last_name}
-                          size="md"
-                          className="!h-16 !w-16 !text-2xl rounded-full ring-1 ring-black/10 dark:ring-white/10"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-[21px] font-black leading-tight text-gray-900 dark:text-white">
-                            {displayName || fullName || "Profile"}
-                          </p>
-                          <button
-                            onClick={() => handleNav("/profile")}
-                            className="mt-1 text-left text-[14px] font-semibold text-gray-500 transition-colors hover:text-gray-900 dark:text-gray-300 dark:hover:text-white"
-                          >
-                            View profile
-                          </button>
-                        </div>
-                        <button
-                          onClick={() => onMobileOpenChange(false)}
-                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-black/[0.08] text-gray-500 transition-colors hover:bg-black/[0.04] hover:text-gray-900 dark:border-white/[0.08] dark:text-gray-300 dark:hover:bg-white/[0.06] dark:hover:text-white"
-                          aria-label="Close menu"
-                        >
-                          <X className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <div
-                      ref={mobileMenuScrollRef}
-                      data-mobile-menu-scroll
-                      onScroll={(event) => {
-                        mobileMenuScrollTopRef.current =
-                          event.currentTarget.scrollTop;
-                      }}
-                      className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-y-contain touch-action-pan-y px-3 py-3"
-                    >
-                      {primaryMenuItems
-                        .filter(
-                          (item) =>
-                            ![
-                              "Profile",
-                              "App updates",
-                              "Songs",
-                              "Videos",
-                              "Sets",
-                            ].includes(item.label),
-                        )
-                        .map((item) => {
-                          const Icon = item.icon;
-                          return (
-                            <button
-                              key={item.path || item.label}
-                              onClick={() => openProfileMenuAction(item)}
-                              className="group flex w-full items-center gap-3.5 rounded-2xl px-3 py-3.5 text-left transition-colors hover:bg-black/[0.04] dark:hover:bg-white/[0.055]"
-                            >
-                              <span className="relative flex h-7 w-7 shrink-0 items-center justify-center text-gray-900 dark:text-white">
-                                <Icon className="h-5 w-5" />
-                                {!!item.badge && item.badge > 0 && (
-                                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-black leading-none text-white">
-                                    {item.badge > 9 ? "9+" : item.badge}
-                                  </span>
-                                )}
-                              </span>
-                              <span className="min-w-0 flex-1">
-                                <span className="block truncate text-[16px] font-bold text-gray-900 dark:text-white">
-                                  {item.label}
-                                </span>
-                                <span className="mt-0.5 block truncate text-[11px] font-semibold text-gray-500 dark:text-gray-300">
-                                  {item.desc}
-                                </span>
-                              </span>
-                              <ChevronRight className="h-[18px] w-[18px] shrink-0 text-gray-400 transition-colors group-hover:text-gray-700 dark:text-gray-500 dark:group-hover:text-gray-200" />
-                            </button>
-                          );
-                        })}
-
-                      {mobileLibraryMenuItems.length > 0 && (
-                        <div className="pt-3">
-                          <div className="px-3 pb-2">
-                            <p className="text-[10px] font-black uppercase tracking-[0.18em] text-gray-400 dark:text-gray-400">
-                              Library
-                            </p>
-                          </div>
-                          {mobileLibraryMenuItems.map((item) => {
-                            const Icon = item.icon;
-                            return (
-                              <button
-                                key={item.path || item.label}
-                                onClick={() => openProfileMenuAction(item)}
-                                className="group flex w-full items-center gap-3.5 rounded-2xl px-3 py-3.5 text-left transition-colors hover:bg-black/[0.04] dark:hover:bg-white/[0.055]"
-                              >
-                                <span className="relative flex h-7 w-7 shrink-0 items-center justify-center text-gray-900 dark:text-white">
-                                  <Icon className="h-5 w-5" />
-                                </span>
-                                <span className="min-w-0 flex-1">
-                                  <span className="block truncate text-[16px] font-bold text-gray-900 dark:text-white">
-                                    {item.label}
-                                  </span>
-                                  <span className="mt-0.5 block truncate text-[11px] font-semibold text-gray-500 dark:text-gray-300">
-                                    {item.desc}
-                                  </span>
-                                </span>
-                                <ChevronRight className="h-[18px] w-[18px] shrink-0 text-gray-400 transition-colors group-hover:text-gray-700 dark:text-gray-500 dark:group-hover:text-gray-200" />
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-
-                      {leadershipMenuItems.length === 0 && adminMenuItems.length === 0 && (
-                        <div className="mx-3 mt-5 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-500/20 dark:bg-emerald-500/[0.08]">
-                          <div className="flex items-start gap-3">
-                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-emerald-700 shadow-sm ring-1 ring-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-500/20">
-                              <Calendar className="h-5 w-5" />
-                            </span>
-                            <span className="min-w-0 flex-1">
-                              <span className="block text-[14px] font-black text-gray-900 dark:text-white">
-                                Service reminder
-                              </span>
-                              <span className="mt-1 block text-[11px] font-semibold leading-5 text-gray-600 dark:text-gray-300">
-                                Check your next assignment and report unavailable dates early.
-                              </span>
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleNav('/events')}
-                            className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-[12px] font-black text-white transition-colors hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 active:scale-[0.98] dark:bg-emerald-500 dark:text-black dark:hover:bg-emerald-400"
-                          >
-                            Review my events
-                            <ChevronRight className="h-4 w-4" />
-                          </button>
-                        </div>
-                      )}
-
-                      {leadershipMenuItems.length > 0 && (
-                        <div className="pt-3">
-                          <div className="px-3 pb-2">
-                            <p className="text-[10px] font-black uppercase tracking-[0.18em] text-gray-400 dark:text-gray-400">
-                              Leadership
-                            </p>
-                          </div>
-                          {leadershipMenuItems.map((item) => {
-                            const Icon = item.icon;
-                            return (
-                              <button
-                                key={item.path || item.label}
-                                onClick={() => openProfileMenuAction(item)}
-                                className="group flex w-full items-center gap-3.5 rounded-2xl px-3 py-3.5 text-left transition-colors hover:bg-black/[0.04] dark:hover:bg-white/[0.055]"
-                              >
-                                <span className="relative flex h-7 w-7 shrink-0 items-center justify-center text-gray-900 dark:text-white">
-                                  <Icon className="h-5 w-5" />
-                                  {!!item.badge && item.badge > 0 && (
-                                    <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-black leading-none text-white">
-                                      {item.badge > 9 ? "9+" : item.badge}
-                                    </span>
-                                  )}
-                                </span>
-                                <span className="min-w-0 flex-1">
-                                  <span className="block truncate text-[16px] font-bold text-gray-900 dark:text-white">
-                                    {item.label}
-                                  </span>
-                                  <span className="mt-0.5 block truncate text-[11px] font-semibold text-gray-500 dark:text-gray-300">
-                                    {item.desc}
-                                  </span>
-                                </span>
-                                <ChevronRight className="h-[18px] w-[18px] shrink-0 text-gray-400 transition-colors group-hover:text-gray-700 dark:text-gray-500 dark:group-hover:text-gray-200" />
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-
-                      {adminMenuItems.length > 0 && (
-                        <div className="pt-3">
-                          <div className="px-3 pb-2">
-                            <p className="text-[10px] font-black uppercase tracking-[0.18em] text-gray-400 dark:text-gray-400">
-                              Admin
-                            </p>
-                          </div>
-                          {adminMenuItems.map((item) => {
-                            const Icon = item.icon;
-                            return (
-                              <button
-                                key={item.path || item.label}
-                                onClick={() => openProfileMenuAction(item)}
-                                className="group flex w-full items-center gap-3.5 rounded-2xl px-3 py-3.5 text-left transition-colors hover:bg-black/[0.04] dark:hover:bg-white/[0.055]"
-                              >
-                                <span className="relative flex h-7 w-7 shrink-0 items-center justify-center text-gray-900 dark:text-white">
-                                  <Icon className="h-5 w-5" />
-                                  {!!item.badge && item.badge > 0 && (
-                                    <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-black leading-none text-white">
-                                      {item.badge > 9 ? "9+" : item.badge}
-                                    </span>
-                                  )}
-                                </span>
-                                <span className="min-w-0 flex-1">
-                                  <span className="block truncate text-[16px] font-bold text-gray-900 dark:text-white">
-                                    {item.label}
-                                  </span>
-                                  <span className="mt-0.5 block truncate text-[11px] font-semibold text-gray-500 dark:text-gray-300">
-                                    {item.desc}
-                                  </span>
-                                </span>
-                                <ChevronRight className="h-[18px] w-[18px] shrink-0 text-gray-400 transition-colors group-hover:text-gray-700 dark:text-gray-500 dark:group-hover:text-gray-200" />
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-2 border-t border-black/[0.06] px-3 pb-3 pt-3 dark:border-white/[0.08]">
-                      <button
-                        onClick={() => {
-                          onMobileOpenChange(false);
-                          void signOut().catch(error => toast('error', error instanceof Error ? error.message : 'Could not sign out.'));
-                        }}
-                        className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-2xl px-3 text-left text-red-500 transition-colors hover:bg-red-500/10 dark:text-red-400"
-                      >
-                        <span className="flex h-7 w-7 shrink-0 items-center justify-center">
-                          <LogOut className="h-5 w-5" />
-                        </span>
-                        <span className="min-w-0 flex-1 text-[16px] font-bold">
-                          Sign out
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openProfileMenuAction(settingsMenuItem)}
-                        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-black/[0.08] text-gray-700 transition-colors hover:bg-black/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-white/[0.10] dark:text-gray-200 dark:hover:bg-white/[0.07]"
-                        aria-label="Open settings"
-                        title="Settings"
-                      >
-                        <Settings className="h-5 w-5" aria-hidden="true" />
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
-            </motion.aside>
-          </>
-        )}
-      </AnimatePresence>
+      <Modal
+        open={mobileOpen && !hideMobileAll}
+        title="Settings"
+        hideHeader
+        onClose={() => isMobileSettingsRoute ? closeMobileSettings() : onMobileOpenChange(false)}
+        onBack={closeMobileSettings}
+        dialogClassName="h-[86dvh]"
+        bodyClassName="!p-0 !overflow-hidden flex flex-col"
+      >
+        {renderMobileSettingsPanel()}
+      </Modal>
 
       {/* ── Desktop sidebar ── */}
       <motion.aside
@@ -2477,148 +2241,135 @@ export function Navigation({
         </div>
       </motion.aside>
 
-      {/* ── Mobile bottom nav ── */}
-      {!hideMobile && !hideMobileAll && (
-        <div
-          data-mobile-nav="true"
-          className={`fixed bottom-0 left-0 right-0 overflow-hidden lg:hidden ${mobileOpen ? "z-30" : "z-50"} ${useDockedMobileNav ? "pointer-events-auto" : "pointer-events-none"}`}
-          style={{
-            paddingBottom: useDockedMobileNav
-              ? "0px"
-              : "max(0px, calc(env(safe-area-inset-bottom) - 6px))",
-            paddingTop: useDockedMobileNav ? "0px" : "6px",
-            background: useDockedMobileNav ? (theme === 'dark' ? "rgba(5,5,5,0.96)" : "rgba(248,248,250,0.97)") : "transparent",
-            borderTop: useDockedMobileNav
-              ? (theme === 'dark' ? "1px solid rgba(255,255,255,0.08)" : "1px solid rgba(15,23,42,0.12)")
-              : undefined,
-            boxShadow: useDockedMobileNav
-              ? "0 -18px 42px -34px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.08)"
-              : undefined,
-            transform: mobileNavTransform,
-            filter: mobileOpen ? "blur(1.25px) brightness(0.78)" : undefined,
-            opacity: hideBottomMobileNav ? 0 : 1,
-            pointerEvents: hideMobileChrome ? "none" : undefined,
-            transition:
-              mobileOpen || hideBottomMobileNav
-                ? "transform 360ms cubic-bezier(0.16, 1, 0.3, 1), opacity 180ms cubic-bezier(0.4, 0, 0.2, 1), filter 260ms cubic-bezier(0.22, 1, 0.36, 1)"
-                : undefined,
-            willChange:
-              mobileOpen || hideBottomMobileNav
-                ? "transform, opacity"
-                : undefined,
+      <Modal
+        instantOpen={false}
+        open={mobileSearchOpen}
+        onClose={() => setMobileSearchOpen(false)}
+        title="Search and more"
+        hideHeader
+        size="md"
+        mobileView="sheet"
+        bodyClassName="!p-0 flex flex-col min-h-0"
+        frameless
+        dialogClassName="search-sheet"
+      >
+        <motion.form className="search-controls" role="search"
+          initial={prefersReducedMotion ? false : {
+            '--search-progress': 0,
+            '--from-lens': searchOrigin ? 1 : 0,
           }}
-        >
-          <div
-            style={{
-              transform: hideMobileChrome ? "translateY(128px) scale(0.92)" : undefined,
-              transformOrigin: "center bottom",
-              opacity: hideMobileChrome ? 0 : undefined,
-              transition: hideMobileChrome
-                ? "transform 360ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms cubic-bezier(0.4, 0, 0.2, 1)"
-                : undefined,
-            }}
-            className={`relative flex ${useDockedMobileNav ? "justify-stretch px-0" : "justify-center px-8"}`}
-          >
-            <nav
-              className={`pointer-events-auto relative flex ${useDockedMobileNav ? "w-full items-start overflow-visible px-2 pt-2" : "w-full max-w-[480px] items-center overflow-hidden bg-[#080808]/92 p-1.5 rounded-full"}`}
-              style={{
-                height: useDockedMobileNav
-                  ? "calc(72px + env(safe-area-inset-bottom))"
-                  : undefined,
-                background: useDockedMobileNav
-                  ? "transparent"
-                  : "rgba(8,8,8,0.96)",
-                border: useDockedMobileNav
-                  ? undefined
-                  : "1px solid rgba(255,255,255,0.18)",
-                boxShadow: useDockedMobileNav
-                  ? "none"
-                  : "0 18px 44px -18px rgba(0,0,0,0.92), 0 8px 18px -10px rgba(0,0,0,0.78), inset 0 1px 0 rgba(255,255,255,0.16)",
-                paddingBottom: useDockedMobileNav
-                  ? "env(safe-area-inset-bottom)"
-                  : undefined,
+          animate={{ '--search-progress': mobileSearchOpen ? 1 : 0, '--from-lens': 0 }}
+          style={searchOrigin ? {
+            '--origin-width': searchOrigin.width + 'px',
+            '--origin-height': searchOrigin.height + 'px',
+            '--origin-right': searchOrigin.right + 'px',
+            '--icon-shift': searchOrigin.iconShift + 'px',
+          } as React.CSSProperties : undefined}
+          transition={searchTransition}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (term && searchItems[0]) handleGlobalResultSelect(searchItems[0]);
+          }}>
+          <div className="search-field glass-surface">
+            <GlassRefraction settleMs={120} />
+            <span aria-hidden="true" className="search-mark"><Search /></span>
+            <input
+              ref={globalSearchMobileInputRef}
+              type="search"
+              enterKeyHint="search"
+              data-modal-initial-focus
+              autoComplete="off"
+              placeholder="Search ServeSync"
+              aria-label="Search ServeSync"
+              value={globalSearchQuery}
+              onKeyDown={handleSearchKey}
+              onChange={e => {
+                setGlobalSearchQuery(e.target.value);
+                if (searchScrollRef.current) searchScrollRef.current.scrollTop = 0;
               }}
-            >
-              {!useDockedMobileNav && (
-                <>
-                  <span className="pointer-events-none absolute inset-0 rounded-full bg-[linear-gradient(180deg,rgba(255,255,255,0.08),rgba(255,255,255,0.015))]" />
-                  <span className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-white/26 to-transparent" />
-                </>
-              )}
-
-              {bottomNavItems.map((item) => {
-                const active = isActive(item);
-                const Icon = item.icon;
-                const badge = getBadgeCount(item);
-                const navItemColor = active
-                  ? "var(--mobile-nav-active-color)"
-                  : "var(--mobile-nav-inactive-color)";
-                return (
+            />
+            {!!globalSearchQuery && (
+              <button type="button" aria-label="Clear search" onClick={() => {
+                setGlobalSearchQuery("");
+                globalSearchMobileInputRef.current?.focus();
+              }}><X /></button>
+            )}
+          </div>
+          <button type="button" className="search-close" aria-label="Close search"
+            onClick={() => setMobileSearchOpen(false)}>
+            <span className="close-glass glass-surface" aria-hidden="true"><GlassRefraction settleMs={350} /></span>
+            <MenuMark />
+          </button>
+        </motion.form>
+        <div className="search-panel glass-surface" data-open={mobileSearchOpen}>
+          <GlassRefraction cornerRadius={30} settleMs={350} />
+          <div data-mobile-menu-scroll ref={searchScrollRef} className="tool-scroll">
+            {term ? searchList : (
+              <>
+                <div className="tools-head">
+                  <button className="flex-1 min-w-0" onClick={()=>handleNav('/profile')}><Avatar src={profile?.avatar_url} firstName={profile?.first_name || "?"} lastName={profile?.last_name} size="md"/>
+                    <span>{fullName||displayName}<small>{organization?.name}</small></span></button>
+                  <button className="round-action" onClick={toggleTheme} aria-label="Switch theme">{theme==='dark'?<Sun/>:<Moon/>}</button>
+                  <button aria-haspopup="dialog" className="round-action" onClick={()=>openSearchAction(settingsMenuItem)} aria-label="Settings"><Settings/></button>
                   <button
-                    key={item.path}
-                    onClick={() => {
-                      // Mobile navigation replaces the route immediately, so
-                      // it needs the cue before navigating as well.
-                      playGlobalClickSound();
-                      navigate(item.path);
-                    }}
-                    onPointerDown={() => {
-                      void preloadRoute(item.path);
-                    }}
-                    onPointerEnter={() => {
-                      void preloadRoute(item.path);
-                    }}
-                    onFocus={() => {
-                      void preloadRoute(item.path);
-                    }}
-                    data-mobile-nav-item="true"
-                    aria-label={item.badgeKey === 'events' && badge > 0 ? `Events, ${badge} assignments awaiting your response` : item.label}
-                    data-active={active ? "true" : "false"}
-                    aria-current={active ? "page" : undefined}
-                    className={`relative flex flex-1 min-w-[44px] flex-col items-center justify-center gap-0.5 ${item.tabletPortraitOnly ? "tablet-portrait-nav-item" : ""} ${useDockedMobileNav ? "h-[56px] pt-1" : "h-12"}`}
-                    style={{
-                      WebkitTapHighlightColor: "transparent",
-                      color: navItemColor,
+                    type="button"
+                    className="round-action tool-exit"
+                    aria-label="Sign out"
+                    title="Sign out"
+                    onClick={async () => {
+                      setMobileSearchOpen(false);
+                      try {
+                        await signOut();
+                      } catch {
+                        toast("error", "Could not sign out.");
+                      }
                     }}
                   >
-                    {active && !useDockedMobileNav && (
-                      <motion.div
-                        layoutId="mobileNavIndicator"
-                        className="absolute inset-0 rounded-full pointer-events-none"
-                        style={{
-                          background: "var(--nav-indicator)",
-                          boxShadow:
-                            "0 1px 2px rgba(0,0,0,0.06), 0 0 0 1px rgba(0,0,0,0.02)",
-                        }}
-                        transition={{
-                          type: "spring",
-                          stiffness: 500,
-                          damping: 42,
-                        }}
-                      />
-                    )}
-                    <div className="relative">
-                      <Icon
-                        active={active}
-                        className="h-6 w-6 transition-colors duration-200"
-                      />
-                      <MobileBadge count={badge} color={item.badgeColor} />
-                    </div>
-                    <span
-                      className={`relative max-w-[4.25rem] truncate font-black leading-none transition-colors ${
-                        useDockedMobileNav ? "text-[10px]" : "text-[9px]"
-                      }`}
-                    >
-                      {item.shortLabel || item.label}
-                    </span>
+                    <LogOut />
                   </button>
-                );
-              })}
-            </nav>
+                </div>
+                {menuGroups.map(group => group.items.length > 0 && (
+                  <section key={group.title} className={group.grid ? "tool-grid" : undefined}>
+                    <h3>{group.title}</h3>
+                    {group.items.map(item => (
+                      <button key={item.path ?? item.label} onClick={() => openSearchAction(item)}>
+                        <item.icon />
+                        <span>{item.label}</span>
+                        {!!item.badge && <b>{item.badge}</b>}
+                        {!group.grid && <ChevronRight />}
+                      </button>
+                    ))}
+                  </section>
+                ))}
+              </>
+            )}
           </div>
         </div>
-      )}
+      </Modal>
 
+      {!hideMobile && !hideMobileAll && !hideBottomMobileNav && !mobileOpen && (
+        <GlassTabBar
+          searchIcon={<MenuMark />}
+          searching={mobileSearchOpen}
+          onSearch={openGlobalSearch}
+          docked={useDockedMobileNav}
+          selected={matchedIndex}
+          tabs={bottomNavItems.map(item => ({
+            path: item.path,
+            label: item.shortLabel || item.label,
+            icon: item.icon,
+            badge: getBadgeCount(item),
+          }))}
+          onSelect={index => {
+            const item = bottomNavItems[index];
+            if (index === matchedIndex && location.pathname === item.path && !location.search) {
+              window.scrollTo({ top: 0, behavior: prefersReducedMotion ? 'auto' : 'smooth' });
+            } else {
+              handleNav(item.path);
+            }
+          }}
+        />
+      )}
       <Modal
         open={showAddAccountModal}
         onClose={() => {

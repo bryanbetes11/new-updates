@@ -710,12 +710,12 @@ export function VideosTab() {
                   aria-pressed={active}
                   className={`inline-flex h-11 shrink-0 items-center gap-3 rounded-full px-5 text-sm font-black transition-all active:scale-[0.98] ${
                     active
-                      ? 'bg-[#1ed760] text-black shadow-[0_14px_34px_-20px_rgba(30,215,96,0.9)]'
-                      : 'border border-gray-200 bg-white text-gray-700 hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 dark:border-white/[0.08] dark:bg-white/[0.095] dark:text-white/82 dark:hover:border-white/[0.08] dark:hover:bg-white/[0.14] dark:hover:text-white'
+                      ? 'filter-selected'
+                      : 'border border-gray-200 bg-white text-gray-700 hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 dark:border-white/[0.08] dark:bg-white/[0.095] dark:text-white/[0.82] dark:hover:border-white/[0.08] dark:hover:bg-white/[0.14] dark:hover:text-white'
                   }`}
                 >
                   <span>{filter.label}</span>
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-black ${active ? 'bg-black/10 text-black' : 'bg-gray-100 text-gray-600 dark:bg-white/[0.09] dark:text-white/62'}`}>
+                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-black ${active ? 'bg-black/15' : 'bg-gray-100 text-gray-600 dark:bg-white/[0.09] dark:text-white/[0.68]'}`}>
                     {filter.count}
                   </span>
                 </button>
@@ -736,9 +736,9 @@ export function VideosTab() {
             </span>
             Show sets
           </button>
-          <button
+          <button aria-haspopup="dialog"
             onClick={() => setShowCreate(true)}
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-gray-200 bg-white px-5 text-[13px] font-black text-gray-800 transition-all hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 active:scale-[0.97] dark:border-white/[0.08] dark:bg-white/[0.095] dark:text-white dark:hover:border-[#1ed760] dark:hover:bg-[#1ed760] dark:hover:text-black"
+            className="glass-action inline-flex h-11 items-center justify-center gap-2 rounded-full bg-white/70 px-5 text-[13px] font-black text-gray-800 hover:bg-emerald-50 hover:text-emerald-800 dark:bg-white/[0.09] dark:text-white dark:hover:bg-white/[0.14]"
           >
             <Plus className="h-4 w-4" /> Add Video
           </button>
@@ -783,7 +783,7 @@ export function VideosTab() {
           icon={<Film className="h-8 w-8" />}
           title="No videos found"
           description={search || categoryFilter ? 'Try adjusting your search or filter.' : 'Add a video to share with your team.'}
-          action={!search && !categoryFilter ? <button onClick={() => setShowCreate(true)} className="btn-primary"><Plus className="h-4 w-4" /> Add Video</button> : undefined}
+          action={!search && !categoryFilter ? <button aria-haspopup="dialog" onClick={() => setShowCreate(true)} className="glass-action glass-accent btn-primary"><Plus className="h-4 w-4" /> Add Video</button> : undefined}
         />
       ) : (
         <>
@@ -805,7 +805,7 @@ export function VideosTab() {
                   variants={itemVariants}
                   className="desktop-video-card group relative overflow-hidden rounded-2xl border border-gray-200 bg-white transition-colors duration-200 hover:border-emerald-200 hover:bg-emerald-50/30 dark:border-white/[0.08] dark:bg-white/[0.025] dark:hover:border-white/[0.08] dark:hover:bg-white/[0.045]"
                 >
-                  <button
+                  <button aria-haspopup="dialog"
                     type="button"
                     onClick={() => openVideo(video)}
                     className="block w-full text-left"
@@ -853,7 +853,7 @@ export function VideosTab() {
                           <span className="whitespace-nowrap text-gray-500 dark:text-white/48">
                             <span className="sr-only sm:not-sr-only">Uploaded </span><span className="font-mono">{format(parseISO(video.created_at), 'MMM d, yyyy')}</span>
                           </span>
-                          <span role="button" tabIndex={0} onClick={event => openViewers(video, event)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') openViewers(video, event); }} className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-gray-500 transition hover:bg-gray-100 hover:text-gray-800 dark:text-white/48 dark:hover:bg-white/10 dark:hover:text-white" aria-label={`See who viewed ${video.title}`}>
+                          <span aria-haspopup="dialog" role="button" tabIndex={0} onClick={event => openViewers(video, event)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') openViewers(video, event); }} className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-gray-500 transition hover:bg-gray-100 hover:text-gray-800 dark:text-white/48 dark:hover:bg-white/10 dark:hover:text-white" aria-label={`See who viewed ${video.title}`}>
                             <Eye className="h-3.5 w-3.5" /> {viewCounts[video.id] || 0}
                           </span>
                         </div>
@@ -877,21 +877,21 @@ export function VideosTab() {
                         </button>
                         {openMenuId === video.id && (
                           <div role="menu" className="absolute right-0 mt-1 w-36 bg-white dark:bg-[#232325] rounded-2xl shadow-xl ring-1 ring-black/[0.07] dark:ring-white/[0.08] py-1 z-30">
-                            <button
+                            <button aria-haspopup="dialog"
                               onClick={e => handleEdit(video, e)}
                               className="w-full px-3 py-2 text-left text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-white/[0.05] flex items-center gap-2 transition-colors"
                             >
                               <Edit2 className="h-3.5 w-3.5 text-gray-400" /> Edit
                             </button>
                             {isProductionDirector && (
-                              <button
+                              <button aria-haspopup="dialog"
                                 onClick={e => handleNotifyClick(video, e)}
                                 className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-emerald-700 transition-colors hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-900/20"
                               >
                                 <Bell className="h-3.5 w-3.5" /> Notify team
                               </button>
                             )}
-                            <button
+                            <button aria-haspopup="dialog"
                               onClick={e => handleDeleteClick(video, e)}
                               className="w-full px-3 py-2 text-left text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 flex items-center gap-2 transition-colors"
                             >

@@ -85,7 +85,7 @@ export function EventSetlistReminder({ event, status, submittedAt, recipientId, 
         <p className="text-sm font-bold text-gray-900 dark:text-white">{state === 'overdue' ? 'Setlist submission overdue' : 'Setlist submission due soon'}</p>
         <p className="mt-0.5 text-xs text-gray-600 dark:text-white/55">{name} · Due {dueLabel}</p>
       </div>
-      <button type="button" disabled={sending} onClick={() => { setError(''); setOpen(true); }} className="min-h-11 rounded-xl bg-amber-400 px-4 text-xs font-bold text-gray-950 disabled:opacity-50">Remind song leader</button>
+      <button aria-haspopup="dialog" type="button" disabled={sending} onClick={() => { setError(''); setOpen(true); }} className="min-h-11 rounded-xl bg-amber-400 px-4 text-xs font-bold text-gray-950 disabled:opacity-50">Remind song leader</button>
     </div>
     <Modal open={open} onClose={() => !sending && setOpen(false)} title="Send Setlist Reminder" size="sm" instantOpen closeOnEscape={!sending} closeOnBackdrop={!sending}>
       <p className="text-sm text-gray-700 dark:text-white/75">Send a setlist submission reminder to <strong>{name}</strong> for {event.title}?</p>

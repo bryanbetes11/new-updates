@@ -363,7 +363,7 @@ export function MyAssignments() {
                           <span className="h-5 w-px shrink-0 bg-gray-300 dark:bg-white/15 sm:hidden" aria-hidden="true" />
                         )}
                         {a.status === 'pending' && (
-                          <button
+                          <button aria-haspopup="dialog"
                             type="button"
                             onClick={() => setConfirmModalAssignment(a)}
                             disabled={confirmingAssignmentId !== null}
@@ -374,10 +374,10 @@ export function MyAssignments() {
                           </button>
                         )}
                         {(a.status === 'pending' || (a.status === 'confirmed' && a.roles?.name === 'All Members')) && (
-                          <button type="button" onClick={() => setDeclineAssignment(a)} aria-label={`Decline ${a.events?.title || 'invitation'}`} className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg border border-gray-200 px-3 text-xs font-bold text-gray-600 dark:border-white/15 dark:text-white/70 sm:self-center">{a.roles?.name === 'All Members' ? "Can't attend" : 'Decline'}</button>
+                          <button aria-haspopup="dialog" type="button" onClick={() => setDeclineAssignment(a)} aria-label={`Decline ${a.events?.title || 'invitation'}`} className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg border border-gray-200 px-3 text-xs font-bold text-gray-600 dark:border-white/15 dark:text-white/70 sm:self-center">{a.roles?.name === 'All Members' ? "Can't attend" : 'Decline'}</button>
                         )}
                         {a.status !== 'declined' && a.roles?.name !== 'All Members' && (
-                          <button
+                          <button aria-haspopup="dialog"
                             type="button"
                             title={a.roles?.name === 'Song Leader' ? 'Request Schedule Swap' : 'Find a Sub'}
                             aria-label={a.roles?.name === 'Song Leader' ? `Request a schedule swap for ${a.events?.title || 'this event'}` : `Find a substitute for ${a.events?.title || 'this event'}`}

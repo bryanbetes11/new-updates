@@ -1,3 +1,4 @@
+import { GlassMotionPanel } from '../components/GlassMotionPanel';
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -1077,7 +1078,7 @@ function ConvItem({ conv, selected, myUserId, draft, onSelect, onLongPress }: {
       }}
       aria-pressed={selected}
       style={{ WebkitTouchCallout: 'none' }}
-      className={`select-none touch-pan-y flex min-h-20 w-full items-center gap-3.5 rounded-2xl px-3 py-3.5 text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400/70 md:min-h-16 md:gap-3 md:py-3 ${
+      className={`conversation-row relative select-none touch-pan-y flex min-h-20 w-full items-center gap-3.5 px-2 py-3.5 text-left transition-colors duration-150 after:absolute after:bottom-0 after:left-[70px] after:right-2 after:h-px after:bg-slate-200 last:after:hidden dark:after:bg-white/10 md:after:left-[60px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400/70 md:min-h-16 md:gap-3 md:py-3 ${
         selected
           ? 'bg-emerald-50 dark:bg-emerald-500/[0.1]'
           : 'hover:bg-black/[0.03] dark:hover:bg-white/[0.04]'
@@ -1107,14 +1108,14 @@ function ConvItem({ conv, selected, myUserId, draft, onSelect, onLongPress }: {
             )}
           </span>
         </div>
-        <p className={`truncate text-[13px] md:text-[12px] ${draft.trim() ? 'font-semibold text-rose-500 dark:text-rose-400' : conv.unread_count > 0 ? 'text-gray-700 dark:text-white/70 font-medium' : 'text-gray-400 dark:text-white/35'}`}>
+        <p className={`truncate text-[13px] md:text-[12px] ${draft.trim() ? 'font-semibold text-rose-500 dark:text-rose-400' : conv.unread_count > 0 ? 'text-gray-700 dark:text-white/70 font-medium' : 'text-gray-500 dark:text-white/[0.55]'}`}>
           {draft.trim() ? `Draft: ${draft.trim()}` : isMyLast ? `You: ${lastContent}` : lastContent}
         </p>
       </div>
       {(conv.unread_count > 0 || conv.last_message) && (
         <div className="flex shrink-0 flex-col items-end justify-center gap-1.5 self-stretch py-0.5">
           {conv.last_message && (
-            <span className="whitespace-nowrap text-[11px] text-gray-400 dark:text-white/30">
+            <span className="whitespace-nowrap text-[11px] text-gray-500 dark:text-white/50">
               {formatConvTime(conv.last_message.created_at)}
             </span>
           )}
@@ -1270,22 +1271,16 @@ function NewMessageModal({ open, onClose, onSelect, onCreateGroup, onCreateEvent
     <AnimatePresence>
       {open && (
         <>
-          <motion.div
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm"
+          <div
+            className="glass-chat-backdrop fixed inset-0 z-50 bg-black/40 backdrop-blur-sm"
             onClick={onClose}
           />
-          <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: 8 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 8 }}
-            transformTemplate={(_, generatedTransform) => `translateY(-50%) ${generatedTransform}`}
-            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          <GlassMotionPanel
             ref={dialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="new-message-title"
-            className="fixed inset-x-4 top-1/2 z-[60] mx-auto flex max-h-[min(72dvh,36rem)] max-w-sm flex-col overflow-hidden rounded-3xl border border-gray-100 bg-white shadow-2xl dark:border-white/[0.08] dark:bg-[#1c1c1e]"
+            className="fixed inset-x-4 inset-y-0 z-[60] m-auto flex h-fit max-h-[min(72dvh,36rem)] max-w-sm flex-col overflow-hidden rounded-3xl border border-gray-100 bg-white shadow-2xl dark:border-white/[0.08] dark:bg-[#1c1c1e]"
           >
             <h2 id="new-message-title" className="sr-only">New message</h2>
             <div className="px-4 pt-4 pb-3 border-b border-gray-100 dark:border-white/[0.06]">
@@ -1494,7 +1489,7 @@ function NewMessageModal({ open, onClose, onSelect, onCreateGroup, onCreateEvent
                 </button>
               </div>
             )}
-          </motion.div>
+          </GlassMotionPanel>
         </>
       )}
     </AnimatePresence>
@@ -3035,7 +3030,7 @@ function ConvInfoPanel({
 
         {(conv.type === 'group' || conv.type === 'event') && (
           <section className="overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.02)] dark:border-white/[0.07] dark:bg-[#151517]">
-            <button
+            <button aria-haspopup="dialog"
               onClick={() => setShowMembersModal(true)}
               className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-gray-50 dark:hover:bg-white/[0.03]"
             >
@@ -3480,14 +3475,10 @@ function ReactionDetailsSheet({
       exit={{ opacity: 0 }}
       onClick={onClose}
     >
-      <motion.div
+      <GlassMotionPanel
         role="dialog"
         aria-modal="true"
         aria-labelledby="message-reactions-title"
-        initial={false}
-        animate={{ y: 0, opacity: 1, scale: 1 }}
-        exit={{ y: 8, opacity: 0, scale: 0.97 }}
-        transition={mobilePanelTransition}
         onClick={event => event.stopPropagation()}
         className="flex max-h-[min(72dvh,34rem)] w-full max-w-sm flex-col overflow-hidden rounded-[24px] border border-black/[0.06] bg-white shadow-2xl dark:border-white/[0.08] dark:bg-[#1c1b1f]"
       >
@@ -3562,7 +3553,7 @@ function ReactionDetailsSheet({
               );
             })}
           </div>
-      </motion.div>
+      </GlassMotionPanel>
     </motion.div>
     ,
     document.body,
@@ -3598,11 +3589,7 @@ function SeenDetailsSheet({
       exit={{ opacity: 0 }}
       onClick={onClose}
     >
-      <motion.div
-        initial={{ y: 16, opacity: 0, scale: 0.96 }}
-        animate={{ y: 0, opacity: 1, scale: 1 }}
-        exit={{ y: 12, opacity: 0, scale: 0.96 }}
-        transition={mobilePanelTransition}
+      <GlassMotionPanel role="dialog" aria-modal="true" aria-label="Seen by"
         onClick={event => event.stopPropagation()}
         className="max-h-[min(70dvh,32rem)] w-full max-w-sm overflow-hidden rounded-[28px] border border-black/[0.06] bg-white shadow-2xl dark:border-white/[0.08] dark:bg-[#1c1b1f]"
       >
@@ -3643,7 +3630,7 @@ function SeenDetailsSheet({
             );
           })}
         </div>
-      </motion.div>
+      </GlassMotionPanel>
     </motion.div>
   );
 }
@@ -5062,7 +5049,7 @@ function ChatWindow({
                             const iMineReacted = visibleReactions.some(r => r.emoji === emoji && r.user_id === myUserId);
                             const isLanding = reactionLanding?.messageId === msg.id && reactionLanding.emoji === emoji;
                             return (
-                              <motion.button
+                              <motion.button aria-haspopup="dialog"
                                 key={emoji}
                                 onPointerDown={event => event.stopPropagation()}
                                 onClick={event => {
@@ -5168,7 +5155,7 @@ function ChatWindow({
 
               {/* Seen receipts — shown under my messages for all, and under others' messages in group chats */}
               {displaySeers.length > 0 && !joinsNext && (isMe || isGroupChat) && (
-                <button
+                <button aria-haspopup="dialog"
                   type="button"
                   onClick={event => {
                     event.stopPropagation();
@@ -5502,9 +5489,9 @@ function EmptyState({ onNew, className = '' }: { onNew: () => void; className?: 
       <p className="text-[13px] text-gray-400 dark:text-white/35 leading-relaxed mb-5">
         Send private messages to your team members. Conversations are only visible to members.
       </p>
-      <button
+      <button aria-haspopup="dialog"
         onClick={onNew}
-        className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-[13px] font-semibold shadow-md shadow-emerald-500/25 transition-all active:scale-[0.98]"
+        className="glass-action glass-accent flex items-center gap-2 px-5 py-2.5 text-[13px] font-semibold"
       >
         <Plus className="h-4 w-4" /> New Message
       </button>
@@ -5829,11 +5816,11 @@ export function Messages() {
         >
           <div className="flex items-center justify-between mb-4">
             <h1 className="text-[20px] font-bold text-gray-900 dark:text-white tracking-[-0.02em]">Chat</h1>
-            <button
+            <button aria-haspopup="dialog"
               type="button"
               onClick={() => setNewMsgOpen(true)}
               aria-label="Start a new message"
-              className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500 text-white shadow-md shadow-emerald-500/25 transition-all hover:bg-emerald-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 active:scale-95"
+              className="glass-action glass-accent flex h-11 w-11 items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"
             >
               <Plus className="h-4 w-4" />
             </button>
@@ -5851,7 +5838,7 @@ export function Messages() {
         </div>
 
         {/* Conversations */}
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-white px-2 space-y-0.5 dark:bg-[#101010] lg:dark:bg-[#111013]" style={{ paddingBottom: 'calc(64px + env(safe-area-inset-bottom) + 1rem)' }}>
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-white px-2 dark:bg-[#101010] lg:dark:bg-[#111013]" style={{ paddingBottom: 'calc(64px + env(safe-area-inset-bottom) + 1rem)' }}>
           {convsLoading && (
             <div className="flex justify-center py-8" role="status" aria-label="Loading conversations">
               <span className="h-5 w-5 border-2 border-emerald-500/30 border-t-emerald-500 rounded-full animate-spin" />

@@ -1,3 +1,5 @@
+import { rememberGlassOrigin } from '../hooks/useGlassOrigin';
+import { isSetlistMeaningfullyCreated } from '../lib/setlistPersistence';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SetlistRequiredToggle } from '../components/SetlistRequiredToggle';
 import { InactiveEventAssignmentCard } from '../components/InactiveEventAssignmentCard';
@@ -331,6 +333,7 @@ function EventCard({ event, calendarEntries, songLeaderMap, setlistInfoMap, onEv
     cancelLongPress();
     if (lifecycleDialogMode) return;
     longPressTriggeredRef.current = true;
+    rememberGlassOrigin(eventButtonRef.current);
     openLifecycleDialog('options');
     if ('vibrate' in navigator) navigator.vibrate(35);
   };
@@ -389,7 +392,7 @@ function EventCard({ event, calendarEntries, songLeaderMap, setlistInfoMap, onEv
   const availabilityTone = declinedMembers.length ? 'border-red-300/50 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-400/25 dark:bg-red-400/10 dark:text-red-300 dark:hover:bg-red-400/15' : 'border-amber-400/25 bg-amber-400/[0.08] text-amber-800 hover:bg-amber-400/[0.16] dark:text-amber-200';
   const AvailabilityIcon = declinedMembers.length ? AlertCircle : CalendarOff;
   const availabilityBadge = availabilityLabel && (
-    <span role="button" tabIndex={0} aria-label={`View availability for ${songLeader || event.title} on ${event.event_date}: ${availabilityLabel}`} onClick={click => { click.stopPropagation(); setLeaveReasonsOpen(true); }} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); setLeaveReasonsOpen(true); } }} className={`mt-1 inline-flex w-fit max-w-full touch-manipulation cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold leading-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${availabilityTone}`}>
+    <span aria-haspopup="dialog" role="button" tabIndex={0} aria-label={`View availability for ${songLeader || event.title} on ${event.event_date}: ${availabilityLabel}`} onClick={click => { click.stopPropagation(); setLeaveReasonsOpen(true); }} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); setLeaveReasonsOpen(true); } }} className={`mt-1 inline-flex w-fit max-w-full touch-manipulation cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold leading-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${availabilityTone}`}>
       <AvailabilityIcon className="h-3 w-3 shrink-0" /><span>{availabilityLabel}</span>
     </span>
   );
@@ -398,6 +401,8 @@ function EventCard({ event, calendarEntries, songLeaderMap, setlistInfoMap, onEv
     <div className={variant === 'featured' ? 'desktop-featured-event relative h-full' : 'relative'}>
       <button
         ref={eventButtonRef}
+        aria-haspopup={canManageLifecycle || window.matchMedia('(min-width: 1024px)').matches ? 'dialog' : undefined}
+        data-event-launcher
         onClick={clickEvent => {
           if (longPressTriggeredRef.current || lifecycleDialogMode) {
             clickEvent.preventDefault();
@@ -569,7 +574,7 @@ function EventCard({ event, calendarEntries, songLeaderMap, setlistInfoMap, onEv
 
       {variant === 'directory' && (dayEntries.length > 0 || declinedMembers.length > 0) && (
         <div className="desktop-event-availability-action pointer-events-none absolute inset-0 z-10 grid items-center" >
-          <button type="button" onClick={() => setLeaveReasonsOpen(true)} className={`pointer-events-auto col-start-3 inline-flex w-fit max-w-full items-center gap-1.5 rounded-full border px-2 py-0.5 text-left text-[11px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${availabilityTone}`} aria-label={`View availability for ${songLeader || event.title} on ${event.event_date}: ${availabilityLabel}`}><AvailabilityIcon className="h-3.5 w-3.5 shrink-0" /><span>{availabilityLabel}</span></button>
+          <button aria-haspopup="dialog" type="button" onClick={() => setLeaveReasonsOpen(true)} className={`pointer-events-auto col-start-3 inline-flex w-fit max-w-full items-center gap-1.5 rounded-full border px-2 py-0.5 text-left text-[11px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${availabilityTone}`} aria-label={`View availability for ${songLeader || event.title} on ${event.event_date}: ${availabilityLabel}`}><AvailabilityIcon className="h-3.5 w-3.5 shrink-0" /><span>{availabilityLabel}</span></button>
         </div>
       )}
 
@@ -595,7 +600,7 @@ function EventCard({ event, calendarEntries, songLeaderMap, setlistInfoMap, onEv
       )}
 
       {canManageLifecycle && variant === 'list' && (
-        <button
+        <button aria-haspopup="dialog"
           type="button"
           onClick={() => openLifecycleDialog('confirm')}
           className="absolute right-[5.5rem] top-1/2 z-20 hidden min-h-9 -translate-y-1/2 items-center gap-1.5 rounded-full border border-emerald-400/25 bg-[#10251a] px-3 text-[11px] font-black text-emerald-300 shadow-lg shadow-black/40 transition-colors hover:bg-[#173523] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22c55e] md:inline-flex lg:right-[6rem]"
@@ -1133,7 +1138,7 @@ export function Events() {
       });
       setSongLeaderMap(slMap);
 
-      const setlistRows = setlistsRes.data || [];
+      const setlistRows = (setlistsRes.data || []).filter(isSetlistMeaningfullyCreated);
       const songIds = Array.from(new Set(
         setlistRows.flatMap(setlist =>
           (setlist.setlist_songs || [])
@@ -1488,7 +1493,7 @@ export function Events() {
       <div className="events-desktop-content relative mx-auto max-w-2xl space-y-5 px-4 pb-6 pt-4 sm:space-y-6 sm:px-6 sm:pt-5 md:max-w-[860px] md:px-8 lg:max-w-6xl xl:max-w-[1560px]">
 
         <DesktopPageHeading eyebrow="Schedule" title="Events" description="Plan services, review setlists, and see who is available." action={canCreateEvent ? (
-          <button type="button" onClick={() => openCreateEvent()} className="desktop-create-event inline-flex h-10 items-center gap-2 px-4 text-[12px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+          <button aria-haspopup="dialog" type="button" onClick={() => openCreateEvent()} className="desktop-create-event inline-flex h-10 items-center gap-2 px-4 text-[12px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
             <Plus className="h-4 w-4" /> Create Event
           </button>
         ) : undefined} />
@@ -1498,7 +1503,7 @@ export function Events() {
           {...fadeUp(0)}
           className="events-desktop-toolbar relative z-20 flex flex-col gap-3"
         >
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar" role="group" aria-label="Event timeframe">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar max-[410px]:gap-1.5 max-[410px]:[&>button]:px-2 max-[410px]:[&>button]:gap-1" role="group" aria-label="Event timeframe">
             {(['upcoming', 'past'] as const).map(tab => {
               const active = activeTab === tab;
               const count = tab === 'upcoming' ? upcomingEvents.length : pastEvents.length;
@@ -1512,7 +1517,7 @@ export function Events() {
                     desktopView === 'calendar' ? 'md:hidden' : ''
                   } ${
                     active
-                      ? 'bg-[#22c55e] text-black'
+                      ? 'filter-selected'
                       : 'bg-white/[0.10] text-white hover:bg-white/[0.16]'
                   }`}
                 >
@@ -1520,7 +1525,7 @@ export function Events() {
                   {count > 0 && (
                     <span className={`pointer-events-none text-[11px] px-1.5 py-0.5 rounded-md font-black ${
                       active
-                        ? 'bg-black/15 text-black'
+                        ? 'bg-black/15'
                         : 'bg-white/[0.10] text-white/58'
                     }`}>{count}</span>
                   )}
@@ -1528,19 +1533,19 @@ export function Events() {
               );
             })}
             <span
-              className={`hidden h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-[#22c55e] px-4 text-[12px] font-black text-black ${
+              className={`hidden h-11 shrink-0 items-center justify-center gap-2 rounded-full filter-selected px-4 text-[12px] font-black ${
                 desktopView === 'calendar' ? 'md:inline-flex' : ''
               }`}
             >
               All events
-              <span className="rounded-md bg-black/15 px-1.5 py-0.5 text-[11px] font-black text-black">{calendarEvents.length}</span>
+              <span className="rounded-md bg-black/15 px-1.5 py-0.5 text-[11px] font-black">{calendarEvents.length}</span>
             </span>
             {canCreateEvent && (
-              <button
+              <button aria-haspopup="dialog"
                 onClick={() => openCreateEvent()}
-                className="desktop-create-event inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-white/[0.10] px-4 text-[12px] font-black text-white transition-colors hover:bg-white/[0.16] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22c55e] active:scale-[0.97] lg:hidden"
+                className="desktop-create-event inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-white/[0.10] px-4 text-[12px] font-black text-white transition-colors hover:bg-white/[0.16] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22c55e] active:scale-[0.97] lg:hidden"
               >
-                <Plus className="h-3.5 w-3.5" /> New Event
+                <Plus className="h-3.5 w-3.5 max-[349px]:h-5 max-[349px]:w-5" /><span className="max-[349px]:sr-only">New Event</span>
               </button>
             )}
           </div>
@@ -1607,7 +1612,7 @@ export function Events() {
             icon={<Calendar className="h-8 w-8" />}
             title="No events found"
             description={search ? 'Try adjusting your search.' : 'Create your first event to get started.'}
-            action={canCreateEvent && cacheState === 'fresh' ? <button onClick={() => openCreateEvent()} className="btn-primary"><Plus className="h-4 w-4" /> Create Event</button> : undefined}
+            action={canCreateEvent && cacheState === 'fresh' ? <button aria-haspopup="dialog" onClick={() => openCreateEvent()} className="btn-primary"><Plus className="h-4 w-4" /> Create Event</button> : undefined}
           />
         ) : (
           <>
@@ -1866,7 +1871,7 @@ export function Events() {
               type="submit"
               disabled={creating || hasCreateEventAvailabilityConflict}
               className="btn-primary h-12 flex-1 max-w-[10.75rem] disabled:cursor-not-allowed disabled:opacity-45 sm:h-auto sm:flex-none sm:min-w-32"
-              style={{ background: 'linear-gradient(135deg,#16a34a,#15803d)', boxShadow: '0 4px 14px rgba(22,163,74,0.28)' }}
+              style={{ backgroundColor: '#15803d' }}
             >
               {creating ? 'Creating...' : 'Create Event'}
             </button>

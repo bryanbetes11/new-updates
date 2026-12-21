@@ -1,3 +1,5 @@
+@import '../public/scrollbars.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -377,7 +379,7 @@ html[data-touch-feedback="apple"] :is(nav, aside) .touch-feedback-strong {
 
   select.input-field {
     @apply appearance-none cursor-pointer bg-no-repeat;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%239ca3af' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='%239ca3af'%3E%3Cpath d='M3.3 8q1-1 2.1 0l6.6 6.5L18.6 8q1.1-1 2.1 0t0 2.1L13 17.7q-1 1-2 0L3.3 10.1q-1-1.1 0-2.1Z'/%3E%3C/svg%3E");
     background-position: right 12px center;
     background-size: 16px;
     padding-right: 40px;
@@ -799,41 +801,6 @@ html[data-touch-feedback="apple"] :is(nav, aside) .touch-feedback-strong {
 
   .scrollbar-none::-webkit-scrollbar {
     display: none;
-  }
-
-  .scrollbar-thin {
-    scrollbar-width: thin;
-    scrollbar-color: theme('colors.gray.300') transparent;
-  }
-
-  .scrollbar-thin::-webkit-scrollbar {
-    width: 5px;
-    height: 5px;
-  }
-
-  .scrollbar-thin::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  .scrollbar-thin::-webkit-scrollbar-thumb {
-    border-radius: 9999px;
-    background-color: theme('colors.gray.300');
-  }
-
-  .scrollbar-thin::-webkit-scrollbar-thumb:hover {
-    background-color: theme('colors.gray.400');
-  }
-
-  .dark .scrollbar-thin {
-    scrollbar-color: theme('colors.gray.700') transparent;
-  }
-
-  .dark .scrollbar-thin::-webkit-scrollbar-thumb {
-    background-color: theme('colors.gray.700');
-  }
-
-  .dark .scrollbar-thin::-webkit-scrollbar-thumb:hover {
-    background-color: theme('colors.gray.600');
   }
 
   .gpu {
@@ -1499,14 +1466,10 @@ html[data-survey-preview-device="phone"] .survey-modal-surface > div {
     border: 1px solid rgb(148 163 184 / 22%);
     border-radius: 18px;
     box-shadow: 0 28px 80px rgb(0 0 0 / 26%);
-    animation: setlist-builder-dialog-in 220ms cubic-bezier(.2, .75, .25, 1) both;
   }
 
   @keyframes setlist-builder-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
-  @keyframes setlist-builder-dialog-in {
-    from { opacity: 0; transform: translateY(12px) scale(.985); }
-    to { opacity: 1; transform: translateY(0) scale(1); }
-  }
+
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1898,13 +1861,12 @@ html.dark .dashboard-flat [style*="box-shadow"] { box-shadow: none !important; }
 
   .desktop-workspace :is(.desktop-create-event, .desktop-create-announcement) {
     border-radius: 8px;
-    background: #157f52 !important;
+    background-color: #157f52 !important;
     color: #fff !important;
-    box-shadow: none !important;
   }
 
   .desktop-workspace :is(.desktop-create-event, .desktop-create-announcement):hover {
-    background: #116b46 !important;
+    background-color: #116b46 !important;
   }
 
   .desktop-workspace .events-desktop-toolbar input[aria-label="Search events"] {
@@ -1964,16 +1926,15 @@ html.dark .dashboard-flat [style*="box-shadow"] { box-shadow: none !important; }
 
   .desktop-workspace .desktop-library-page :is([aria-label="Song availability filters"], .desktop-video-filters) button[aria-pressed] {
     border-radius: 8px;
-    box-shadow: none !important;
   }
 
   .desktop-workspace .desktop-library-page :is([aria-label="Song availability filters"], .desktop-video-filters) button[aria-pressed="true"] {
-    background: var(--workspace-selected) !important;
+    background-color: var(--workspace-selected) !important;
     color: var(--workspace-accent) !important;
   }
 
   .desktop-workspace .desktop-library-page :is([aria-label="Song availability filters"], .desktop-video-filters) button[aria-pressed="false"] {
-    background: var(--workspace-surface) !important;
+    background-color: var(--workspace-surface) !important;
     border: 1px solid var(--workspace-border);
     color: var(--workspace-muted) !important;
   }
@@ -2205,4 +2166,12 @@ html.dark .dashboard-flat [style*="box-shadow"] { box-shadow: none !important; }
   .desktop-workspace .desktop-top-bar,
   .desktop-home button,
   .desktop-workspace .desktop-sidebar-brand { transition-duration: 0ms !important; }
+}
+
+/* Keep the viewport width constant across routes without disabling scrolling. */
+html, body {
+  scrollbar-width: none;
+}
+html::-webkit-scrollbar, body::-webkit-scrollbar {
+  display: none;
 }

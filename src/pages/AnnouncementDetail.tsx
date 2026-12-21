@@ -231,7 +231,7 @@ function CommentItem({
                     </button>
                   )}
                   {!isOwn && editingCommentId !== comment.id && (
-                    <button type="button" onClick={() => onReport(comment.id)} className="flex min-h-11 items-center gap-1 rounded-xl px-2 text-[11px] text-gray-400 transition-colors hover:text-amber-600 dark:hover:text-amber-300" aria-label="Report comment">
+                    <button aria-haspopup="dialog" type="button" onClick={() => onReport(comment.id)} className="flex min-h-11 items-center gap-1 rounded-xl px-2 text-[11px] text-gray-400 transition-colors hover:text-amber-600 dark:hover:text-amber-300" aria-label="Report comment">
                       <Flag className="h-3 w-3" /> <span className="hidden sm:inline">Report</span>
                     </button>
                   )}
@@ -244,7 +244,7 @@ function CommentItem({
                       >
                         <Pencil className="h-3 w-3" /> Edit
                       </button>
-                      <button
+                      <button aria-haspopup="dialog"
                         type="button"
                         onClick={() => onDelete(comment.id)}
                         className="hidden min-h-11 items-center gap-1 rounded-xl px-2 text-[11px] text-gray-400 transition-colors hover:bg-red-500/[0.08] hover:text-red-500 dark:hover:text-red-400 sm:flex"
@@ -991,7 +991,7 @@ export function AnnouncementDetail({ inDialog = false }: { inDialog?: boolean } 
                     </div>
                   </div>
                   <div className="flex items-center gap-2 ml-auto flex-wrap justify-end">
-                    <button
+                    <button aria-haspopup="dialog"
                       type="button"
                       onClick={() => setShowViewers(true)}
                       className="inline-flex h-11 min-w-12 items-center justify-center gap-1 rounded-full border border-black/[0.06] bg-white/70 px-3 text-[11px] font-semibold text-gray-500 transition-colors hover:text-amber-600 dark:border-white/[0.07] dark:bg-white/[0.04] dark:text-white/45 dark:hover:text-amber-400"
@@ -1008,7 +1008,7 @@ export function AnnouncementDetail({ inDialog = false }: { inDialog?: boolean } 
                       </span>
                     )}
                     {!isCreator && (
-                      <button type="button" onClick={() => setReportTarget({ kind: 'announcement', id: announcement.id, label: 'announcement' })} className="inline-flex h-11 items-center gap-2 rounded-full border border-black/[0.06] bg-white/70 px-3 text-[11px] font-semibold text-gray-600 dark:border-white/[0.07] dark:bg-white/[0.04] dark:text-white/60" aria-label="Report announcement">
+                      <button aria-haspopup="dialog" type="button" onClick={() => setReportTarget({ kind: 'announcement', id: announcement.id, label: 'announcement' })} className="inline-flex h-11 items-center gap-2 rounded-full border border-black/[0.06] bg-white/70 px-3 text-[11px] font-semibold text-gray-600 dark:border-white/[0.07] dark:bg-white/[0.04] dark:text-white/60" aria-label="Report announcement">
                         <Flag className="h-3.5 w-3.5" /> Report
                       </button>
                     )}
@@ -1026,7 +1026,7 @@ export function AnnouncementDetail({ inDialog = false }: { inDialog?: boolean } 
                         </button>
                         {showMenu && (
                           <div className="absolute right-0 z-10 mt-1 w-40 rounded-2xl bg-white py-1 shadow-xl ring-1 ring-black/[0.07] dark:bg-[#232325] dark:ring-white/[0.08]" role="menu">
-                            <button
+                            <button aria-haspopup="dialog"
                               type="button"
                               onClick={handleEdit}
                               className="flex min-h-11 w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-white/[0.05]"
@@ -1034,7 +1034,7 @@ export function AnnouncementDetail({ inDialog = false }: { inDialog?: boolean } 
                             >
                               <Pencil className="h-3.5 w-3.5 text-gray-400" /> Edit
                             </button>
-                            <button
+                            <button aria-haspopup="dialog"
                               type="button"
                               onClick={() => { setShowMenu(false); setShowDeleteConfirm(true); }}
                               className="flex min-h-11 w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-sm text-red-600 transition-colors hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/20"

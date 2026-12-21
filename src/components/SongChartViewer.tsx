@@ -1,3 +1,4 @@
+import { GlassMotionPanel } from './GlassMotionPanel';
 import { ChartNavigation } from './ChartNavigation';
 import { Modal } from './Modal';
 import { useCallback, useLayoutEffect, useRef } from 'react';
@@ -1592,7 +1593,7 @@ export function SongChartViewer({
                 {keyOptions.map(keyOption => {
                   const selected = keyOption === displayKey;
                   return (
-                    <button
+                    <button aria-haspopup="dialog"
                       key={keyOption}
                       type="button"
                       onClick={() => { setKeyScopeError(''); setPendingKey(keyOption); }}
@@ -1608,7 +1609,7 @@ export function SongChartViewer({
                   );
                 })}
               </div>
-              <button type="button" disabled={!personalKeyPreference.canSave} onClick={() => { setKeyScopeError(''); setPendingKey(null); }} className="mx-3 mb-3 min-h-11 rounded-xl border border-emerald-400/40 px-3 text-sm font-semibold text-emerald-800 dark:text-emerald-100">Use setlist key ({performedKey || songKey || sourceChartKey})</button>
+              <button aria-haspopup="dialog" type="button" disabled={!personalKeyPreference.canSave} onClick={() => { setKeyScopeError(''); setPendingKey(null); }} className="mx-3 mb-3 min-h-11 rounded-xl border border-emerald-400/40 px-3 text-sm font-semibold text-emerald-800 dark:text-emerald-100">Use setlist key ({performedKey || songKey || sourceChartKey})</button>
               <p role="status" className="px-3 pb-3 text-xs text-emerald-800 dark:text-emerald-100">{personalKeyPreference.canSave ? personalKeyPreference.message : 'Sign in to save your personal key.'}</p>
               {keyScopeMessage && <p role="status" className="px-3 pb-3 text-xs text-emerald-800 dark:text-emerald-100">{keyScopeMessage}</p>}
               {personalKeyPreference.dirty && !personalKeyPreference.saving && <button type="button" onClick={() => selectPersonalKey(personalKey)} className="mx-3 mb-3 min-h-11 rounded-xl border px-3 text-sm font-semibold">Retry account save</button>}
@@ -1847,7 +1848,7 @@ export function SongChartViewer({
                     className="h-10 min-w-0 rounded-full border border-amber-200 bg-white px-3 font-mono text-xs font-bold uppercase text-gray-900 outline-none focus:border-amber-400 focus:ring-4 focus:ring-amber-500/10 dark:border-amber-300/20 dark:bg-white/[0.06] dark:text-white"
                     placeholder={defaultSectionOrder.join(' ')}
                   />
-                  <button
+                  <button aria-haspopup="dialog"
                     type="button"
                     onClick={() => setClearArrangementConfirmOpen(true)}
                     disabled={arrangementSaving}
@@ -2174,15 +2175,11 @@ export function SongChartViewer({
                 if (!arrangementSaving) setClearArrangementConfirmOpen(false);
               }}
             >
-              <motion.div
+              <GlassMotionPanel
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="clear-arrangement-title"
                 className="w-full max-w-sm overflow-hidden rounded-[28px] border border-black/[0.06] bg-white p-4 text-gray-950 shadow-2xl shadow-black/25 dark:border-white/[0.08] dark:bg-[#141815] dark:text-white"
-                initial={{ opacity: 0, y: 18, scale: 0.96, filter: 'blur(10px)' }}
-                animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
-                exit={{ opacity: 0, y: 12, scale: 0.98, filter: 'blur(8px)' }}
-                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
                 onClick={event => event.stopPropagation()}
               >
                 <div className="flex items-start gap-3">
@@ -2220,7 +2217,7 @@ export function SongChartViewer({
                     Clear
                   </button>
                 </div>
-              </motion.div>
+              </GlassMotionPanel>
             </motion.div>
           )}
         </AnimatePresence>,

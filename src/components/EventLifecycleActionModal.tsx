@@ -1,3 +1,5 @@
+import { AnimatePresence } from 'framer-motion';
+import { GlassMotionPanel } from './GlassMotionPanel';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, Calendar, CheckCircle, Eye, RotateCcw, X } from 'lucide-react';
@@ -113,7 +115,7 @@ export function EventLifecycleActionModal({
   useLayoutEffect(() => {
     if (!open || !anchorRect) return;
     const animationFrame = window.requestAnimationFrame(() => {
-      const dialogHeight = dialogRef.current?.getBoundingClientRect().height || 280;
+      const dialogHeight = dialogRef.current?.offsetHeight || 280;
       const width = Math.min(380, Math.max(280, Math.min(anchorRect.width, viewport.width - (VIEWPORT_MARGIN * 2))));
       const centeredLeft = anchorRect.left + ((anchorRect.width - width) / 2);
       const left = clamp(centeredLeft, VIEWPORT_MARGIN, viewport.width - width - VIEWPORT_MARGIN);
@@ -130,7 +132,7 @@ export function EventLifecycleActionModal({
     return () => window.cancelAnimationFrame(animationFrame);
   }, [anchorRect, mode, open, viewport]);
 
-  if (!open || !anchorRect) return null;
+  if (!anchorRect) return null;
 
   const halo = {
     left: clamp(anchorRect.left - 5, 0, viewport.width),
@@ -155,7 +157,7 @@ export function EventLifecycleActionModal({
   };
 
   return createPortal(
-    <div className="pointer-events-none fixed inset-0 z-[2147483647]" role="presentation" onContextMenu={event => event.preventDefault()}>
+    <AnimatePresence>{open && <div className="pointer-events-none fixed inset-0 z-[2147483647]" role="presentation" onContextMenu={event => event.preventDefault()}>
       <div aria-hidden="true" {...backdropHandlers} className={backdropClass} style={{ inset: `0 0 auto 0`, height: halo.top }} />
       <div aria-hidden="true" {...backdropHandlers} className={backdropClass} style={{ inset: `${halo.bottom}px 0 0 0` }} />
       <div aria-hidden="true" {...backdropHandlers} className={backdropClass} style={{ left: 0, top: halo.top, width: halo.left, height: halo.bottom - halo.top }} />
@@ -168,7 +170,9 @@ export function EventLifecycleActionModal({
         style={{ left: halo.left, top: halo.top, width: halo.right - halo.left, height: halo.bottom - halo.top }}
       />
 
-      <div
+      <GlassMotionPanel
+        positioned={!!placement}
+        data-glass-dark=""
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
@@ -248,8 +252,8 @@ export function EventLifecycleActionModal({
             </div>
           </div>
         )}
-      </div>
-    </div>,
+      </GlassMotionPanel>
+    </div>}</AnimatePresence>,
     document.body,
   );
 }

@@ -1643,7 +1643,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
                   {selectedSetlists.size > 0 ? (
                     <div className="flex items-center gap-2 animate-fade-in">
                       <button onClick={() => setSelectedSetlists(new Set())} className="text-[11px] font-semibold text-gray-400 dark:text-white/35 hover:text-gray-600 dark:hover:text-white/55 transition-colors">Clear</button>
-                      <button
+                      <button aria-haspopup="dialog"
                         onClick={() => setShowDeleteConfirm('setlists')}
                         className="inline-flex items-center gap-1.5 px-3 h-8 rounded-full text-[11px] font-semibold text-white bg-red-600 hover:bg-red-700 transition-colors active:scale-[0.97]"
                         style={{ boxShadow: '0 3px 10px rgba(220,38,38,0.3)' }}
@@ -1829,7 +1829,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
                               const displayKey = ss.performed_key || ss.songs?.song_key || '';
                               const keyChanged = ss.performed_key && ss.songs?.song_key && ss.performed_key !== ss.songs.song_key;
                               return (
-		                                <button
+		                                <button aria-haspopup="dialog"
 		                                  key={ss.id}
 		                                  type="button"
 		                                  onClick={() => songUsage && openSongViewer(songUsage, 'lyrics')}
@@ -2033,12 +2033,12 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
             { id: 'never_used' as const, label: 'Never Used', count: neverUsed },
           ].map(filter => {
             const active = activeFilter === filter.id;
-            return <button key={filter.id} type="button" onClick={() => setActiveFilter(prev => (prev === filter.id && filter.id !== 'all' ? 'all' : filter.id))} aria-pressed={active} className={`inline-flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 text-[12px] font-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${active ? 'bg-[#22c55e] text-black' : 'border border-gray-200 bg-white text-gray-700 hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 dark:border-white/[0.08] dark:bg-white/[0.10] dark:text-white dark:hover:border-white/[0.08] dark:hover:bg-white/[0.16]'}`}>
-              {filter.label}<span className={`rounded-full px-1.5 py-0.5 text-[10px] ${active ? 'bg-black/12 text-black' : 'bg-gray-100 text-gray-600 dark:bg-white/[0.10] dark:text-white/68'}`}>{filter.count}</span>
+            return <button key={filter.id} type="button" onClick={() => setActiveFilter(prev => (prev === filter.id && filter.id !== 'all' ? 'all' : filter.id))} aria-pressed={active} className={`inline-flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 text-[12px] font-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${active ? 'filter-selected' : 'border border-gray-200 bg-white text-gray-700 hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 dark:border-white/[0.08] dark:bg-white/[0.10] dark:text-white dark:hover:border-white/[0.08] dark:hover:bg-white/[0.16]'}`}>
+              {filter.label}<span className={`rounded-full px-1.5 py-0.5 text-[10px] ${active ? 'bg-black/15' : 'bg-gray-100 text-gray-600 dark:bg-white/[0.10] dark:text-white/[0.68]'}`}>{filter.count}</span>
             </button>;
           })}
           {canManageSongLibrary && duplicateSongGroups.length > 0 && (
-            <button type="button" onClick={openDuplicateReview} className="inline-flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-amber-300/25 bg-amber-400/[0.10] px-4 text-[12px] font-black text-amber-200 transition-colors hover:bg-amber-400/[0.16] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/70">
+            <button aria-haspopup="dialog" type="button" onClick={openDuplicateReview} className="inline-flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-amber-300/25 bg-amber-400/[0.10] px-4 text-[12px] font-black text-amber-200 transition-colors hover:bg-amber-400/[0.16] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/70">
               <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" /> Duplicates <span className="rounded-full bg-amber-300/15 px-1.5 py-0.5 text-[10px]">{duplicateSongGroups.length}</span>
             </button>
           )}
@@ -2133,7 +2133,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
           {selectedSongs.size > 0 ? (
             <div className="flex items-center gap-2 animate-fade-in">
               <button onClick={() => setSelectedSongs(new Set())} className="text-[11px] font-semibold text-gray-400 dark:text-white/35 hover:text-gray-600 dark:hover:text-white/55 transition-colors">Clear</button>
-              <button
+              <button aria-haspopup="dialog"
                 onClick={() => setShowDeleteConfirm('songs')}
                 className="inline-flex items-center gap-1.5 px-3 h-8 rounded-full text-[11px] font-semibold text-white bg-red-600 hover:bg-red-700 transition-colors active:scale-[0.97]"
                 style={{ boxShadow: '0 3px 10px rgba(220,38,38,0.3)' }}
@@ -2182,7 +2182,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
                         : <Square className="h-4 w-4 text-gray-300 dark:text-white/20 hover:text-gray-400 dark:hover:text-white/35 transition-colors" />}
                     </button>
                   )}
-                  <button
+                  <button aria-haspopup={selectModeSongs ? undefined : "dialog"}
                     type="button"
                     onClick={() => selectModeSongs ? toggleSong(song.id) : openSongViewer(song, 'lyrics')}
                     aria-label={selectModeSongs ? `${selectedSongs.has(song.id) ? 'Deselect' : 'Select'} ${song.title}` : `Open lyrics and chord chart for ${song.title}`}
@@ -2224,7 +2224,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
                     </span>
                   </button>
                   <div className="flex items-center justify-end gap-2 pt-0.5">
-                    <button
+                    <button aria-haspopup="dialog"
                       type="button"
                       onClick={() => openEditLibrarySong(song)}
                       disabled={cacheState !== 'fresh'}
@@ -2233,7 +2233,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
                     >
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
-                    <button
+                    <button aria-haspopup="dialog"
                       type="button"
                       onClick={() => requestDeleteSong(song.id)}
                       disabled={cacheState !== 'fresh'}
@@ -2375,7 +2375,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
                         <dd className="mt-1 line-clamp-2 font-bold text-white/70">{eventTypes.length > 0 ? eventTypes.join(', ') : 'None'}</dd>
                       </div>
                     </dl>
-                    <button
+                    <button aria-haspopup="dialog"
                       type="button"
                       onClick={event => {
                         event.preventDefault();

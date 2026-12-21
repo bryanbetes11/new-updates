@@ -1,3 +1,4 @@
+import { GlassMotionPanel } from '../components/GlassMotionPanel';
 import { SetlistBuilderPage } from '../components/SetlistBuilderPage';
 import { nativeBackHandlers } from '../lib/nativeBack';
 import { EventUpdateViewTracker } from '../components/EventUpdateViewTracker';
@@ -4348,7 +4349,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                     {isResponding ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
                     {attendanceAssignment ? 'Attending' : 'Confirm'}
                   </button>
-                  <button
+                  <button aria-haspopup="dialog"
                     type="button"
                     onClick={() => setShowDecline(assignment.id)}
                     disabled={respondingAssignmentId !== null}
@@ -4931,7 +4932,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                     {isResponding ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
                     {attendanceAssignment ? 'Attending' : 'Confirm'}
                   </button>
-                  <button
+                  <button aria-haspopup="dialog"
                     type="button"
                     onClick={() => setShowDecline(assignment.id)}
                     disabled={respondingAssignmentId !== null}
@@ -5118,7 +5119,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                         </span>
                       </button>
                       {myAssignment && myAssignment.status !== 'declined' && !isAttendanceAssignment(myAssignment) && (
-                        <button
+                        <button aria-haspopup="dialog"
                           onClick={() => setShowSwapModal(true)}
                           className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border px-3 backdrop-blur-md transition-colors focus-visible:outline-none focus-visible:ring-2 active:scale-95 ${heroActionTone}`}
                           title={myAssignment.roles?.name === 'Song Leader' ? 'Request schedule swap' : 'Find a sub for your spot'}
@@ -5150,7 +5151,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                             <MessageCircle className="h-4 w-4" /><span className="text-xs font-bold">Chat</span>
                           </button>
                         ) : (
-                          <button
+                          <button aria-haspopup="dialog"
                             onClick={() => setShowCreateChatModal(true)}
                             className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border px-3 backdrop-blur-md transition-colors focus-visible:outline-none focus-visible:ring-2 active:scale-95 ${heroActionTone}`}
                             title="Create group chat for this event"
@@ -5183,7 +5184,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                                 role="menu"
                               >
                                 {canEditEvent && (
-                                  <button
+                                  <button aria-haspopup="dialog"
                                     onClick={() => {
                                       setShowEventActionsMenu(false);
                                       openEditEvent();
@@ -5196,7 +5197,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                                   </button>
                                 )}
                                 {canEditEvent && !heroIsPast && (
-                                  <button
+                                  <button aria-haspopup="dialog"
                                     onClick={() => { setShowEventActionsMenu(false); setShowRescheduleEvent(true); }}
                                     className="flex min-h-11 w-full items-center gap-2 rounded-md px-3 py-2 text-left text-[13px] font-semibold text-white/80 hover:bg-white/[0.08] hover:text-white"
                                     role="menuitem"
@@ -5205,7 +5206,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                                   </button>
                                 )}
                                 {isPlatformOwner && (heroIsPast || heroScheduleEnded) && (
-                                  <button
+                                  <button aria-haspopup="dialog"
                                     onClick={() => {
                                       setShowEventActionsMenu(false);
                                       setLifecycleConfirmOverride(heroIsPast ? 'upcoming' : 'completed');
@@ -5219,7 +5220,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                                   </button>
                                 )}
                                 {isLeader && (
-                                  <button
+                                  <button aria-haspopup="dialog"
                                     onClick={() => {
                                       setShowEventActionsMenu(false);
                                       setShowDeleteEvent(true);
@@ -5559,7 +5560,7 @@ const openLyricsModal = (ss: SetlistSong) => {
               </button>
               <div className="flex shrink-0 items-center gap-2">
                 <ChevronDown aria-hidden="true" className={`h-4 w-4 shrink-0 text-gray-400 transition-transform duration-300 ease-out dark:text-white/35 ${showRevisionDiscussion ? 'rotate-180' : ''}`} />
-                <span
+                <span aria-haspopup="dialog"
                   role="button"
                   tabIndex={0}
                   aria-label={`See who has viewed this discussion (${revisionDiscussionViewerCount})`}
@@ -5893,7 +5894,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                 </div>
                 <div className="flex w-full items-center gap-2 sm:w-auto sm:shrink-0">
                   {showServiceModeEntryPoints && canShowLinkedRehearsalModeButton && linkedReferenceSongs.length > 0 && (
-                    <button
+                    <button aria-haspopup="dialog"
                       onClick={() => openServiceMode(0)}
                       className="group relative inline-flex h-11 flex-1 items-center justify-center gap-2 overflow-hidden rounded-full bg-emerald-500/15 px-4 text-sm font-bold text-emerald-200 ring-1 ring-emerald-400/20 transition hover:bg-emerald-500/20 active:scale-[0.98] sm:h-9 sm:flex-none sm:px-3 sm:text-xs"
                       title={`Open ${serviceModeLabel}`}
@@ -6101,7 +6102,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                   </div>
                   <div className="flex items-center gap-2">
                     {showServiceModeEntryPoints && canShowPrimaryModeButton && setlistSongs.length > 0 && (
-                      <button
+                      <button aria-haspopup="dialog"
                         onClick={() => openServiceMode(0)}
                         className="relative inline-flex flex-1 items-center justify-center gap-2 overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-500 via-green-500 to-emerald-700 px-4 py-3 text-sm font-black text-white shadow-xl shadow-emerald-600/25 transition active:scale-[0.98]"
                         title={`Open ${serviceModeLabel}`}
@@ -6152,7 +6153,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     {showServiceModeEntryPoints && canShowPrimaryModeButton && setlistSongs.length > 0 && (
-                      <button
+                      <button aria-haspopup="dialog"
                         onClick={() => openServiceMode(0)}
                         className="group relative inline-flex items-center gap-2 overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-500 via-green-500 to-emerald-700 px-5 py-3 text-sm font-black text-white shadow-xl shadow-emerald-600/25 transition hover:-translate-y-0.5 hover:shadow-2xl hover:shadow-emerald-600/30"
                         title={`Open ${serviceModeLabel}`}
@@ -6163,7 +6164,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                       </button>
                     )}
                     {isApprovedSetlist && canEditApprovedSetlist && (
-                      <button
+                      <button aria-haspopup="dialog"
                         type="button"
                         onClick={openSetlistBuilder}
                         className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 transition-colors hover:border-emerald-500 hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200 dark:hover:bg-emerald-500/20"
@@ -6311,12 +6312,12 @@ const openLyricsModal = (ss: SetlistSong) => {
                               </div>
                               <div className="min-w-0">{ss.song_category ? <span className="badge-blue text-[10px]">{ss.song_category}</span> : <span className="text-xs text-gray-400 dark:text-white/30">—</span>}</div>
                               <div>{displayKey ? (canEditSetlistSongDetails ? (
-                                <button type="button" onClick={() => openEditSong(ss)} className={`${editableKeyBadgeClass} w-14 justify-center`} aria-label={`Edit key for ${ss.songs?.title || 'song'}`} title="Edit key">
+                                <button aria-haspopup="dialog" type="button" onClick={() => openEditSong(ss)} className={`${editableKeyBadgeClass} w-14 justify-center`} aria-label={`Edit key for ${ss.songs?.title || 'song'}`} title="Edit key">
                                   <span>{displayKey}</span>
                                   <span className="font-semibold">Edit</span>
                                 </button>
                               ) : <span className={`${keyBadgeClass} inline-flex w-14 justify-center`}>{displayKey}</span>) : <span className="text-xs text-gray-400 dark:text-white/30">—</span>}</div>
-                              {canSeeEventSongReadiness && <button
+                              {canSeeEventSongReadiness && <button aria-haspopup="dialog"
                                 type="button"
                                 onClick={() => {
                                   if (!ss.songs) return;
@@ -6337,7 +6338,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                               {!canSeeEventSongReadiness && <span className="text-xs text-gray-400 dark:text-white/30">—</span>}
                               <div>
                               {hasChart || canEditSetlistSongDetails ? (
-                                <button
+                                <button aria-haspopup="dialog"
                                   type="button"
                                   onClick={() => openChartModal(ss)}
                                   title={hasChart ? 'Open chart' : 'No chart yet — add chart'}
@@ -6361,7 +6362,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                                   <Play className="h-3 w-3" /> Video
                                 </a>
                               )}
-                              {canEditSetlistSongDetails && <button
+                              {canEditSetlistSongDetails && <button aria-haspopup="dialog"
                                 onClick={() => openLyricsModal(ss)}
                                  title={lyricsSource === 'saved' ? 'Edit lyrics' : lyricsSource === 'chart' ? 'Lyrics are available from the chord chart' : 'Add lyrics'}
                                  className={`inline-flex min-h-7 w-[6.25rem] shrink-0 items-center justify-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold transition-colors ${
@@ -6374,7 +6375,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                                  <span>{lyricsSource === 'saved' ? 'Edit Lyrics' : lyricsSource === 'chart' ? 'Chart Lyrics' : 'Add Lyrics'}</span>
                                </button>}
                               {canEditSetlistSongDetails && (
-                                <button
+                                <button aria-haspopup="dialog"
                                   type="button"
                                   onClick={() => openEditSong(ss)}
                                   className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gray-50 text-gray-500 ring-1 ring-gray-200/70 transition-colors hover:bg-brand-50 hover:text-brand-600 hover:ring-brand-200/80 dark:bg-white/[0.04] dark:text-white/45 dark:ring-white/[0.07] dark:hover:bg-brand-950/50 dark:hover:text-brand-300 dark:hover:ring-brand-700/40"
@@ -6420,7 +6421,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                                   )}
                                   <div className="mt-1 flex min-w-0 flex-wrap gap-1">
                                     {hasChart || canEditSetlistSongDetails ? (
-                                      <button
+                                      <button aria-haspopup="dialog"
                                         type="button"
                                         onClick={(event) => {
                                           event.stopPropagation();
@@ -6440,7 +6441,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                                         <X className="h-3 w-3" /> Chart
                                       </span>
                                     )}
-                                    {canSeeEventSongReadiness && <button
+                                    {canSeeEventSongReadiness && <button aria-haspopup="dialog"
                                       type="button"
                                       onClick={(event) => {
                                         event.preventDefault();
@@ -6481,7 +6482,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                                     </a>
                                   )}
                                   {canEditSetlistSongDetails ? (
-                                    <button
+                                    <button aria-haspopup="dialog"
                                       type="button"
                                       onClick={(event) => {
                                         event.preventDefault();
@@ -6515,7 +6516,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                       {showSetlistEditControls && ((canManageSetlist && !['approved', 'rejected'].includes(setlist.status)) || (canEditApprovedSetlist && setlist.status === 'approved')) ? (
                         <>
                           {setlist.status === 'approved' && (
-                            <button onClick={openSetlistBuilder} className="btn-secondary text-xs lg:hidden">
+                            <button aria-haspopup="dialog" onClick={openSetlistBuilder} className="btn-secondary text-xs lg:hidden">
                               <Plus className="h-3.5 w-3.5" /> Add Song
                             </button>
                           )}
@@ -6526,7 +6527,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                       {canSubmitSetlist && setlist.status === 'draft' && (
                         <div className="ml-auto flex flex-wrap gap-2">
                           {showSetlistEditControls && canManageSetlist && (
-                            <button onClick={openSetlistBuilder} className="btn-secondary text-xs">
+                            <button aria-haspopup="dialog" onClick={openSetlistBuilder} className="btn-secondary text-xs">
                               <Plus className="h-3.5 w-3.5" /> Add Song
                             </button>
                           )}
@@ -6542,7 +6543,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                       {canSubmitSetlist && setlist.status === 'revision_requested' && (
                         <div className="ml-auto flex flex-wrap gap-2">
                           {showSetlistEditControls && canManageSetlist && (
-                            <button onClick={openSetlistBuilder} className="btn-secondary text-xs">
+                            <button aria-haspopup="dialog" onClick={openSetlistBuilder} className="btn-secondary text-xs">
                               <Plus className="h-3.5 w-3.5" /> Add Song
                             </button>
                           )}
@@ -6570,10 +6571,10 @@ const openLyricsModal = (ss: SetlistSong) => {
                             <button aria-label="Approve Setlist" onClick={() => handleSetlistAction('approved')} className="inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 rounded-lg bg-green-600 px-2 text-xs font-medium text-white transition-colors hover:bg-green-700 sm:min-h-0 sm:flex-none sm:gap-1.5 sm:px-3 sm:py-1.5">
                               <ThumbsUp className="h-3.5 w-3.5 shrink-0" /> <span className="sm:hidden">Approve</span><span className="hidden sm:inline">Approve Setlist</span>
                             </button>
-                            <button aria-label="Request Revision" onClick={() => setShowRevisionRequest(true)} className="inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 rounded-lg bg-amber-600 px-2 text-xs font-medium text-white transition-colors hover:bg-amber-700 sm:min-h-0 sm:flex-none sm:gap-1.5 sm:px-3 sm:py-1.5">
+                            <button aria-haspopup="dialog" aria-label="Request Revision" onClick={() => setShowRevisionRequest(true)} className="inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 rounded-lg bg-amber-600 px-2 text-xs font-medium text-white transition-colors hover:bg-amber-700 sm:min-h-0 sm:flex-none sm:gap-1.5 sm:px-3 sm:py-1.5">
                               <AlertCircle className="h-3.5 w-3.5 shrink-0" /> <span className="sm:hidden">Revise</span><span className="hidden sm:inline">Request Revision</span>
                             </button>
-                            <button aria-label="Reject Setlist" onClick={() => setShowRejectModal(true)} className="inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 rounded-lg bg-red-600 px-2 text-xs font-medium text-white transition-colors hover:bg-red-700 sm:min-h-0 sm:flex-none sm:gap-1.5 sm:px-3 sm:py-1.5">
+                            <button aria-haspopup="dialog" aria-label="Reject Setlist" onClick={() => setShowRejectModal(true)} className="inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 rounded-lg bg-red-600 px-2 text-xs font-medium text-white transition-colors hover:bg-red-700 sm:min-h-0 sm:flex-none sm:gap-1.5 sm:px-3 sm:py-1.5">
                               <X className="h-3.5 w-3.5 shrink-0" /> <span className="sm:hidden">Reject</span><span className="hidden sm:inline">Reject Setlist</span>
                             </button>
                           </div>
@@ -6655,7 +6656,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                     <span className="truncate">Past-event Observations</span>
                   </h2>
                   {postEventFeedbackOpen && (
-                    <button type="button" onClick={() => setShowObservationModal(true)} className="btn-primary min-h-9 shrink-0 px-2.5 text-[11px] sm:min-h-10 sm:px-3 sm:text-xs">
+                    <button aria-haspopup="dialog" type="button" onClick={() => setShowObservationModal(true)} className="btn-primary min-h-9 shrink-0 px-2.5 text-[11px] sm:min-h-10 sm:px-3 sm:text-xs">
                       <Plus className="h-3.5 w-3.5" />
                       Add Observation
                     </button>
@@ -6848,7 +6849,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                         )}
 
                         <div className="mt-2 flex min-w-0 flex-nowrap items-center gap-1 overflow-hidden border-t border-gray-200/60 pt-2 dark:border-white/[0.06] sm:flex-wrap sm:justify-end sm:gap-1.5">
-                          <button
+                          <button aria-haspopup="dialog"
                             type="button"
                             onClick={() => handleOpenObservationViewers(observation.id)}
                             aria-label={`View who has seen this observation (${observationViewers.length})`}
@@ -6885,7 +6886,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                               </div>
                             )}
                             {canManagePostEventObservations && (
-                              <button
+                              <button aria-haspopup="dialog"
                                 type="button"
                                 onClick={() => openObservationFollowUp(observation)}
                                 disabled={updatingObservationId === observation.id}
@@ -6929,7 +6930,7 @@ const openLyricsModal = (ss: SetlistSong) => {
               <div className="ml-auto flex shrink-0 items-center gap-2">
                 <span className="text-xs font-medium text-gray-500 dark:text-white/45">{confirmedCount}/{assignments.length} confirmed</span>
                 {isLeader && (
-                  <button
+                  <button aria-haspopup="dialog"
                     onClick={openAssignModal}
                     className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-white px-4 text-[11px] font-bold text-slate-700 ring-1 ring-slate-200 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22c55e] active:scale-[0.97] dark:bg-white/[0.08] dark:text-white/85 dark:ring-white/[0.08] dark:hover:bg-white/[0.13]"
                   >
@@ -6951,7 +6952,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                     <p className="truncate text-[11px] text-gray-500 dark:text-white/40">Send one reminder to each pending member</p>
                   </div>
                 </div>
-                <button
+                <button aria-haspopup="dialog"
                   type="button"
                   onClick={() => setShowAssignmentReminder(true)}
                   className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-full bg-amber-400 px-3.5 text-[11px] font-black text-black transition-colors hover:bg-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-2 focus-visible:ring-offset-black active:scale-[0.97]"
@@ -7059,7 +7060,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                               <p className="font-bold">Inactive · Needs replacement</p>
                               <p className="mt-1">Assign an active person to this role. No response is needed from {a.profiles?.first_name || 'this member'}.</p>
                             </div>
-                            <button type="button" className="btn-secondary shrink-0" onClick={() => {
+                            <button aria-haspopup="dialog" type="button" className="btn-secondary shrink-0" onClick={() => {
                               setReplacementMemberIds([a.user_id]); setReplacementAssignmentId(a.id); setReplacementUserId('');
                             }}>Assign a different person</button>
                           </div>
@@ -7709,12 +7710,12 @@ const openLyricsModal = (ss: SetlistSong) => {
           </div>
         </Modal>
 
-        {showSetlist && (isApprovedSetlist ? canEditApprovedSetlist : (canManageSetlist || canEditSetlist)) && <SetlistBuilderPage
+        <AnimatePresence>{showSetlist && (isApprovedSetlist ? canEditApprovedSetlist : (canManageSetlist || canEditSetlist)) && <SetlistBuilderPage
           title={setlist ? 'Add Songs to Setlist' : 'Build Setlist'}
           onBack={requestSetlistBuilderClose}
           error={setlistBuilderError}
           footer={<>
-            <button
+            <button aria-haspopup="dialog"
               type="button"
               onClick={() => setShowAddSong(true)}
               className="btn-secondary w-full"
@@ -7770,7 +7771,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                         <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-emerald-500/60 active:cursor-grabbing" aria-hidden="true" />
                         <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-white text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200 dark:bg-black/20 dark:text-emerald-200 dark:ring-emerald-400/15">{index + 1}</span>
                         <SongArtwork song={song} youtubeUrl={draft.youtube_url || song.youtube_url} className="h-8 w-8 rounded-lg sm:h-9 sm:w-9" />
-                        <button type="button" onClick={() => openSongConfig(draft.song_id)} className="min-w-0 flex-1 text-left">
+                        <button aria-haspopup="dialog" type="button" onClick={() => openSongConfig(draft.song_id)} className="min-w-0 flex-1 text-left">
                           <p className="truncate text-[12px] font-bold leading-tight text-gray-900 sm:text-xs dark:text-white">{song.title}</p>
                           <p className="mt-0.5 truncate text-[10px] text-gray-500 dark:text-gray-400">
                             {[draft.category, draft.performed_key].filter(Boolean).join(' · ')}
@@ -7849,7 +7850,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                         ? 'cursor-not-allowed bg-amber-50/80 opacity-80 ring-1 ring-inset ring-amber-300/80 dark:bg-amber-500/[0.08] dark:ring-amber-500/30'
                         : 'hover:bg-gray-50 dark:hover:bg-gray-800'}`}
                     >
-                      <button
+                      <button aria-haspopup="dialog"
                         type="button"
                         onClick={() => proposalReservation
                           ? setSelectedSongReservationDetails({ songTitle: song.title, reservation: proposalReservation })
@@ -7880,7 +7881,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                           </div>
                         </div>
                       </button>
-                      <button
+                      <button aria-haspopup="dialog"
                         type="button"
                         onClick={() => {
                           setReadinessDetailsReturnToPicker(true);
@@ -7919,7 +7920,7 @@ const openLyricsModal = (ss: SetlistSong) => {
               )}
             </div>
           </div>
-        </SetlistBuilderPage>}
+        </SetlistBuilderPage>}</AnimatePresence>
 
         <Modal open={showAddSong} onClose={() => { if (!creatingSong) { setShowAddSong(false); setNewSongError(''); if (setlistBuilderActive) setShowSetlist(true); } }} title="Create New Song" size="lg" mobileView="dialog">
           <form onSubmit={e => { e.preventDefault(); handleCreateSong(); }} className="space-y-4">
@@ -8262,7 +8263,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                 <div className="p-3 rounded-lg bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700">
                   <p className="text-sm font-medium text-gray-900 dark:text-white">{ss.songs.title}</p>
                   <p className="text-xs text-gray-500 dark:text-gray-400">{ss.songs.artist || 'No artist listed'}</p>
-                  <button
+                  <button aria-haspopup="dialog"
                     type="button"
                     onClick={openLyricsFromEditingSong}
                     disabled={savingSongEdit}
@@ -8573,7 +8574,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                         className="service-mode-topbar relative z-[80] flex shrink-0 items-center gap-1 sm:gap-2 border-b border-black/[0.06] bg-white px-2 sm:px-4 pb-3 pt-3 shadow-sm dark:border-white/[0.08] dark:bg-[#0c0f0d]"
                         style={{ paddingTop: 'max(env(safe-area-inset-top), 12px)' }}
                       >
-						<button ref={serviceModeCloseButtonRef} type="button" onClick={requestCloseServiceMode} aria-label={`Close ${serviceModeLabel}`} className="rounded-full p-2 text-gray-500 hover:bg-black/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:text-white/55 dark:hover:bg-white/[0.08]">
+						<button aria-haspopup="dialog" ref={serviceModeCloseButtonRef} type="button" onClick={requestCloseServiceMode} aria-label={`Close ${serviceModeLabel}`} className="rounded-full p-2 text-gray-500 hover:bg-black/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:text-white/55 dark:hover:bg-white/[0.08]">
                           <X className="h-5 w-5" />
                         </button>
                         <div className="relative min-w-0 flex-1">
@@ -8671,7 +8672,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                             )}
                           </AnimatePresence>
                         </div>
-                        {stageCommsView === 'tech' && (isOrgAdmin || isAdmin || isPlatformOwner) && <button type="button" onClick={() => setTechMessageSettingsOpen(true)} aria-label="Customize Tech Mode messages" title="Customize quick messages" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-black/[0.06] bg-white/90 text-gray-600 shadow-sm transition hover:border-emerald-300 hover:text-emerald-700 dark:border-white/[0.08] dark:bg-white/[0.06] dark:text-white/70 dark:hover:border-emerald-500/30 dark:hover:bg-emerald-500/10 dark:hover:text-emerald-300"><Settings2 className="h-4.5 w-4.5" /></button>}
+                        {stageCommsView === 'tech' && (isOrgAdmin || isAdmin || isPlatformOwner) && <button aria-haspopup="dialog" type="button" onClick={() => setTechMessageSettingsOpen(true)} aria-label="Customize Tech Mode messages" title="Customize quick messages" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-black/[0.06] bg-white/90 text-gray-600 shadow-sm transition hover:border-emerald-300 hover:text-emerald-700 dark:border-white/[0.08] dark:bg-white/[0.06] dark:text-white/70 dark:hover:border-emerald-500/30 dark:hover:bg-emerald-500/10 dark:hover:text-emerald-300"><Settings2 className="h-4.5 w-4.5" /></button>}
                         {stageCommsView === 'stage' && <>
                         {stageCommsView === 'stage' && <button type="button" onClick={() => serviceColumnControl?.toggle()} aria-label="Single-column chart" aria-pressed={serviceColumnControl?.mode === 'single'} title="Toggle automatic or single-column chart" className="hidden h-11 shrink-0 items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 text-xs font-bold text-emerald-700 dark:text-emerald-200 md:inline-flex">
                           {serviceColumnControl?.mode === 'single' ? '1 column' : 'Auto columns'}
@@ -8759,7 +8760,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                         </>}
                       </div>
 
-                      {techMessageSettingsOpen && <div role="dialog" aria-label="Tech message settings" className="absolute inset-0 z-[100] overflow-y-auto bg-white p-5 dark:bg-[#0c0f0d]"><button type="button" className="mb-4 min-h-11 rounded-xl border px-4" onClick={()=>setTechMessageSettingsOpen(false)}>Back to Live Mode</button>{profile?.org_id && <TechModeMessageSettings orgId={profile.org_id} compact />}</div>}
+                      <AnimatePresence>{techMessageSettingsOpen && <GlassMotionPanel role="dialog" aria-label="Tech message settings" className="absolute inset-0 z-[100] overflow-y-auto bg-white p-5 dark:bg-[#0c0f0d]"><button type="button" className="mb-4 min-h-11 rounded-xl border px-4" onClick={()=>setTechMessageSettingsOpen(false)}>Back to Live Mode</button>{profile?.org_id && <TechModeMessageSettings orgId={profile.org_id} compact />}</GlassMotionPanel>}</AnimatePresence>
                       {(stageCommsView === 'tech' || stageCommsOpen) && <div className={stageCommsView === 'tech' ? 'min-h-0 flex-1 overflow-y-auto' : 'max-h-[55dvh] shrink-0 overflow-y-auto'}>
                         <LiveModeComms session={liveSession} audience={stageCommsView} userId={user?.id || ''} performers={techPerformers} role={myAssignment?.roles?.name || 'Stage'} requests={stageRequestMessages} instructions={techModeMessages} eventTitle={event.title} />
                       </div>}
@@ -8881,7 +8882,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                 <AnimatePresence>
 				  {showRehearsalSummary && event.event_type === 'Rehearsals' && (
 					<motion.div className="absolute inset-0 z-[170] flex items-center justify-center bg-black/60 px-4 backdrop-blur-md" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setShowRehearsalSummary(false)}>
-					  <motion.div role="dialog" aria-modal="true" aria-labelledby="rehearsal-summary-title" className="max-h-[85vh] w-full max-w-lg overflow-hidden rounded-[28px] bg-white p-4 text-gray-950 shadow-2xl dark:bg-[#141815] dark:text-white" initial={{ y: 16, scale: 0.97 }} animate={{ y: 0, scale: 1 }} exit={{ y: 12, scale: 0.98 }} onClick={clickEvent => clickEvent.stopPropagation()}>
+					  <GlassMotionPanel role="dialog" aria-modal="true" aria-labelledby="rehearsal-summary-title" className="max-h-[85vh] w-full max-w-lg overflow-hidden rounded-[28px] bg-white p-4 text-gray-950 shadow-2xl dark:bg-[#141815] dark:text-white" onClick={clickEvent => clickEvent.stopPropagation()}>
 						<div className="flex items-start justify-between gap-3">
 						  <div>
 							<p className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-600 dark:text-emerald-300">Rehearsal handoff</p>
@@ -8906,7 +8907,7 @@ const openLyricsModal = (ss: SetlistSong) => {
 						  })}
 						</div>
 						<button type="button" onClick={closeServiceMode} className="mt-4 h-11 w-full rounded-2xl bg-emerald-600 text-sm font-black text-white">Finish Rehearsal</button>
-					  </motion.div>
+					  </GlassMotionPanel>
 					</motion.div>
 				  )}
 				</AnimatePresence>
@@ -8920,15 +8921,11 @@ const openLyricsModal = (ss: SetlistSong) => {
                       transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
                       onClick={() => setServiceCloseConfirmOpen(false)}
                     >
-                      <motion.div
+                      <GlassMotionPanel
                         role="dialog"
                         aria-modal="true"
                         aria-labelledby="service-close-title"
                         className="w-full max-w-sm overflow-hidden rounded-[28px] border border-black/[0.06] bg-white p-4 text-gray-950 shadow-2xl shadow-black/25 dark:border-white/[0.08] dark:bg-[#141815] dark:text-white"
-                        initial={{ opacity: 0, y: 18, scale: 0.96, filter: 'blur(10px)' }}
-                        animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
-                        exit={{ opacity: 0, y: 12, scale: 0.98, filter: 'blur(8px)' }}
-                        transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
                         onClick={event => event.stopPropagation()}
                       >
                         <div className="flex items-start gap-3">
@@ -8960,7 +8957,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                             Close
                           </button>
                         </div>
-                      </motion.div>
+                      </GlassMotionPanel>
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -9115,7 +9112,7 @@ const openLyricsModal = (ss: SetlistSong) => {
 
               <div className="grid gap-2">
                 {canEditSetlistSongDetails && (
-                  <button
+                  <button aria-haspopup="dialog"
                     type="button"
                     onClick={() => openLyricsModal(mobileSongActionsSong)}
                     className={`flex h-11 w-full items-center gap-3 rounded-2xl px-3 text-left text-sm font-bold transition-colors ${
@@ -9130,7 +9127,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                 )}
 
                 {canEditSetlistSongDetails && (
-                  <button
+                  <button aria-haspopup="dialog"
                     type="button"
                     onClick={() => openEditSong(mobileSongActionsSong)}
                     className="flex h-11 w-full items-center gap-3 rounded-2xl bg-white/[0.055] px-3 text-left text-sm font-bold text-white/80 transition-colors hover:bg-white/[0.09] hover:text-white"
@@ -9632,13 +9629,13 @@ const openLyricsModal = (ss: SetlistSong) => {
           </div>
         </Modal>
 
-        {showRescheduleEvent && <RescheduleEventModal
+        <RescheduleEventModal open={showRescheduleEvent}
           event={event}
           memberCount={new Set(assignments.map(assignment => assignment.user_id)).size}
           onClose={() => setShowRescheduleEvent(false)}
           onSaved={() => { void fetchAll(true); }}
           proposalDueDate={date => calculateProposalDueDate(date, event.event_type)}
-        />}
+        />
         <Modal open={showEditEvent} onClose={() => setShowEditEvent(false)} title="Edit Event" size="lg" instantOpen>
           <form onSubmit={e => { e.preventDefault(); handleEditEvent(); }} className="space-y-4">
               <p className="rounded-lg bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-200">Changing the date or time will notify assigned members and ask them to confirm their availability again.</p>

@@ -667,7 +667,7 @@ export function SurveyManagement() {
                   >
                     <Play className="h-4 w-4" /> Publish survey
                   </button>
-                  <button
+                  <button aria-haspopup="dialog"
                     onClick={openScheduleModal}
                     disabled={working}
                     className="inline-flex items-center gap-2 rounded-xl border border-gray-200 px-4 py-3 text-sm font-black dark:border-white/10 dark:text-white"
@@ -722,7 +722,7 @@ export function SurveyManagement() {
                   </div>
                   {testAssignment ? (
                     <div className="flex gap-2">
-                      <button onClick={() => void openTestModal()} disabled={working} className="rounded-xl border border-violet-300 px-3 py-2.5 text-xs font-black text-violet-700 dark:border-violet-300/20 dark:text-violet-200">
+                      <button aria-haspopup="dialog" onClick={() => void openTestModal()} disabled={working} className="rounded-xl border border-violet-300 px-3 py-2.5 text-xs font-black text-violet-700 dark:border-violet-300/20 dark:text-violet-200">
                         Reset test
                       </button>
                       <button onClick={() => void endTest()} disabled={working} className="rounded-xl border border-red-300 px-3 py-2.5 text-xs font-black text-red-600 dark:border-red-300/20 dark:text-red-300">
@@ -730,7 +730,7 @@ export function SurveyManagement() {
                       </button>
                     </div>
                   ) : (
-                    <button onClick={() => void openTestModal()} disabled={working} className="rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-black text-white disabled:opacity-50">
+                    <button aria-haspopup="dialog" onClick={() => void openTestModal()} disabled={working} className="rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-black text-white disabled:opacity-50">
                       Choose tester
                     </button>
                   )}
@@ -889,7 +889,7 @@ export function SurveyManagement() {
                         <p className="text-sm font-black text-gray-950 dark:text-white">Draft controls</p>
                         <p className="mt-1 text-xs leading-5 text-gray-500 dark:text-white/60">Deleting removes this draft and its editable survey content.</p>
                       </div>
-                      <button
+                      <button aria-haspopup="dialog"
                         onClick={() => setDeleteConfirmationOpen(true)}
                         disabled={working}
                         className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-300 px-3 py-2.5 text-xs font-black text-red-600 dark:border-red-400/20 dark:text-red-300"

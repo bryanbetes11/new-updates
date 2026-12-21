@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { glassExitDuration, useGlassOrigin } from '../hooks/useGlassOrigin';
+import { memo, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, X } from 'lucide-react';
+import './GlassModal.css';
+import { GlassRefraction } from './GlassRefraction';
 import { nativeBackHandlers } from '../lib/nativeBack';
 
 interface ModalProps {
@@ -18,6 +21,7 @@ interface ModalProps {
   headerIcon?: ReactNode;
   bodyClassName?: string;
   dialogClassName?: string;
+  frameless?: boolean;
   footer?: ReactNode;
   footerClassName?: string;
   onBack?: () => void;
@@ -177,6 +181,12 @@ function isTopmostModal(dialog: HTMLElement) {
   return modalStack[modalStack.length - 1] === dialog;
 }
 
+// Closing often clears the selected record in the parent. Keep its last
+// rendered contents in place until the panel has finished leaving.
+const ModalContents = memo(function ModalContents({ children }: { open: boolean; children: ReactNode }) {
+  return <>{children}</>;
+}, (_, next) => !next.open);
+
 export function Modal({
   open,
   onClose,
@@ -192,6 +202,7 @@ export function Modal({
   headerIcon,
   bodyClassName = '',
   dialogClassName = '',
+  frameless = false,
   footer,
   footerClassName = '',
   onBack,
@@ -199,12 +210,13 @@ export function Modal({
   instantOpen = true,
 }: ModalProps) {
   const [visible, setVisible] = useState(false);
-  const [closing, setClosing] = useState(false);
+  const closing = !open && visible;
   const [visualViewport, setVisualViewport] = useState<{ height: number; offsetTop: number } | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
   const shouldRender = open || visible;
+  useGlassOrigin(dialogRef, frameless || !shouldRender ? undefined : closing ? 'closing' : 'open');
 
   const requestClose = useCallback(() => {
     if (closing) return;
@@ -221,17 +233,12 @@ export function Modal({
         // during its entrance animation on mobile browsers.
         setVisualViewport(readVisualViewport());
       }
-      setClosing(false);
       setVisible(true);
     } else if (visible) {
-      setClosing(true);
-      const t = setTimeout(() => {
-        setVisible(false);
-        setClosing(false);
-      }, 200);
+      const t = setTimeout(() => setVisible(false), frameless ? 200 : glassExitDuration());
       return () => clearTimeout(t);
     }
-  }, [open, visible]);
+  }, [open, visible, frameless]);
 
   useEffect(() => {
     if (!visible) return;
@@ -364,14 +371,11 @@ export function Modal({
   const backdropClass = closing ? 'animate-fade-out' : instantOpen ? '' : 'animate-fade-in';
   const isMobilePage = mobileView === 'page';
   const isMobileDialog = mobileView === 'dialog';
-  const sheetClass = closing
-    ? `${isMobilePage ? 'animate-fade-out sm:animate-scale-out' : isMobileDialog ? 'animate-scale-out' : 'animate-slide-sheet-out sm:animate-scale-out'}`
-    : instantOpen
-      ? ''
-      : `${isMobilePage ? 'animate-fade-in sm:animate-scale-in' : isMobileDialog ? 'animate-scale-in' : 'animate-slide-sheet sm:animate-scale-in'}`;
 
   return createPortal(
     <div
+      data-glass-host={frameless ? undefined : mobileView}
+      data-ss-modal={frameless ? mobileView : undefined}
       className={`fixed inset-x-0 top-0 z-[2147483647] flex justify-center ${isMobilePage ? 'items-stretch sm:items-center' : isMobileDialog ? 'items-center' : 'items-end sm:items-center'}`}
       style={{
         height: visualViewport?.height ?? window.innerHeight,
@@ -384,18 +388,18 @@ export function Modal({
       <div className={`modal-backdrop fixed inset-0 bg-black/50 sm:backdrop-blur-sm ${backdropClass}`} />
       <div
         ref={dialogRef}
-        className={`modal-dialog-viewport relative min-h-0 w-full focus-visible:outline-none ${desktopSizes[size]} ${isMobilePage ? 'h-[100dvh] rounded-none sm:h-auto sm:rounded-2xl' : isMobileDialog ? 'mx-4 rounded-[28px]' : 'rounded-t-[28px] sm:rounded-2xl'} bg-white dark:bg-[#1c1b1e] ring-1 ring-black/[0.06] dark:ring-white/[0.08] ${sheetClass} ${isMobilePage ? 'max-h-[100dvh] sm:max-h-[85vh]' : 'max-h-[92dvh] sm:max-h-[85vh]'} flex flex-col overflow-hidden ${isMobilePage || isMobileDialog ? '' : 'sm:mx-4'} ${dialogClassName}`}
-        style={{
-          boxShadow: '0 24px 64px -16px rgba(0,0,0,0.3), 0 8px 24px -8px rgba(0,0,0,0.15)',
-        }}
+        className={`modal-dialog-viewport relative min-h-0 w-full focus-visible:outline-none ${desktopSizes[size]} ${isMobilePage ? 'h-[100dvh] rounded-none sm:h-auto sm:rounded-2xl' : isMobileDialog ? 'mx-4 rounded-[28px]' : 'rounded-t-[28px] sm:rounded-2xl'} bg-white dark:bg-[#1c1b1e] ring-1 ring-black/[0.06] dark:ring-white/[0.08] ${isMobilePage ? 'max-h-[100dvh] sm:max-h-[85vh]' : 'max-h-[92dvh] sm:max-h-[85vh]'} flex flex-col overflow-hidden ${isMobilePage || isMobileDialog ? '' : 'sm:mx-4'} ${dialogClassName}`}
+        data-glass-panel={frameless ? undefined : ''}
         onClick={e => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-labelledby={!hideHeader && title ? titleId : undefined}
         aria-label={hideHeader || !title ? title || 'Dialog' : undefined}
         tabIndex={-1}
+        data-frameless={frameless || undefined}
         data-modal-sheet
       >
+        {!frameless && <GlassRefraction cornerRadius={28} settleMs={410} />}
         {!hideHeader && (
           <div
             className={`relative flex items-center justify-between px-5 border-b border-black/[0.05] dark:border-white/[0.06] shrink-0 ${titleAlign === 'center' ? 'pt-8 pb-5' : isMobileDialog ? 'pt-5 pb-4 sm:pt-7' : 'pt-7 pb-4'} ${isMobilePage ? 'sm:pt-7 sm:pb-4' : ''}`}
@@ -441,7 +445,7 @@ export function Modal({
             )}
           </div>
         )}
-        {hideHeader && (
+        {hideHeader && !frameless && (
           <div className="absolute top-3 left-1/2 -translate-x-1/2 w-8 h-1 rounded-full bg-gray-200 dark:bg-gray-700 sm:hidden z-10" />
         )}
         <div
@@ -449,7 +453,7 @@ export function Modal({
           style={isMobilePage ? { paddingBottom: 'calc(env(safe-area-inset-bottom) + 1.25rem)' } : undefined}
           data-modal-body
         >
-          {children}
+          <ModalContents open={open || frameless}>{children}</ModalContents>
         </div>
         {footer && (
           <div

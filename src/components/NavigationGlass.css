@@ -1,0 +1,821 @@
+:is(.glass-holder, .search-sheet) {
+  --ss-bg: #f2f2f7;
+  --ss-paper: white;
+  --ss-rail: #e7e7ed;
+  --ss-rule: #d9d9de;
+  --ss-muted: #606068;
+  --ss-text: #131315;
+  --ss-green: #006b58;
+  --ss-tint: #def4ec;
+  --ss-radius: 20px;
+  --ss-negative: #aa3448;
+}
+.dark :is(.glass-holder, .search-sheet) {
+  --ss-bg: #000;
+  --ss-paper: #1c1c1e;
+  --ss-rail: #2c2c2e;
+  --ss-rule: #38383a;
+  --ss-muted: #bdbdc4;
+  --ss-text: #f7f7f9;
+  --ss-green: #64e0bf;
+  --ss-tint: #193a33;
+  --ss-negative: #ff9aaa;
+}
+.search-sheet .search-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--ss-rail);
+  border-radius: 24px;
+  padding: 0 16px;
+  min-height: 48px;
+  margin-bottom: 14px;
+}
+.search-sheet .search-field svg {
+  width: 20px;
+  color: var(--ss-muted);
+  flex: none;
+}
+.search-sheet .search-field input {
+  border: 0;
+  min-width: 0;
+  flex: auto;
+  background: none;
+  color: var(--ss-text);
+  font-size: 1rem;
+}
+.search-sheet .round-action {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  background: var(--ss-paper);
+  color: var(--ss-text);
+  flex: none;
+}
+.search-sheet .round-action svg,
+.tool-scroll button svg {
+  width: 21px;
+  height: 21px;
+  flex: none;
+}
+:root {
+  --nav-size: 66px;
+  --nav-gap: 9px;
+  --nav-inset: 16px;
+  --nav-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+}
+.glass-holder {
+  position: fixed;
+  z-index: 48;
+  pointer-events: none;
+  align-items: stretch;
+  justify-content: center;
+  inset: auto max(var(--nav-inset), env(safe-area-inset-right, 0px)) var(--nav-bottom)
+    max(var(--nav-inset), env(safe-area-inset-left, 0px));
+  gap: var(--nav-gap);
+  transition: opacity 150ms ease-out, visibility 0s;
+}
+.glass-holder,
+.search-sheet {
+  --bar-ink: #18191b;
+  --pane: #fafafb;
+  --shade: #13141e21;
+}
+@media (max-width: 1023px) {
+  .glass-holder {
+    display: flex;
+  }
+}
+.dark :is(.glass-holder, .search-sheet) {
+  --bar-ink: #fafafa;
+  --pane: #2d2f34;
+  --shade: #0007;
+}
+/* Share the same soft edge across the bar, floating panels and controls. */
+html .glass-surface {
+  pointer-events: auto;
+  position: relative;
+  background: var(--pane);
+  border-radius: 100px;
+  color: var(--bar-ink);
+  box-shadow:
+    inset 0 -1px 3px #13162412,
+    0 2px 5px #1115220c,
+    0 7px 20px -5px var(--shade, #13141e21),
+    0 0 0 0.5px #16192114;
+}
+/* Keep the bar clear enough to pick up colour from the scrolling page. */
+.glass-holder {
+  --nav-glass: linear-gradient(165deg, #ffffff85, #eff1f74d 56%, #ffffff70);
+  --search-glass: linear-gradient(145deg, #c4f6ff91, #d6fff480 55%, #ffffff70);
+  --nav-filter: blur(4.5px) saturate(155%) brightness(1.06);
+}
+.dark .glass-holder {
+  --nav-glass: linear-gradient(165deg, #484a5278, #24262e69 58%, #18191f87);
+  --search-glass: var(--nav-glass);
+  --nav-filter: blur(4.5px) saturate(155%) brightness(0.8);
+}
+.glass-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 5px;
+  flex: 1;
+  max-width: 460px;
+}
+html .glass-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  flex: none;
+  width: var(--nav-size);
+  min-height: var(--nav-size);
+  aspect-ratio: 1;
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html .glass-surface {
+    background: linear-gradient(153deg, #ffffff9a, #ededf257 55%, #ffffff74);
+    -webkit-backdrop-filter: blur(8px) saturate(160%) brightness(1.04);
+    backdrop-filter: blur(8px) saturate(160%) brightness(1.04) var(--ss-refraction, brightness(1));
+  }
+  .dark .glass-surface {
+    background: linear-gradient(160deg, #494a50aa, #16151bb0);
+    -webkit-backdrop-filter: blur(8px) saturate(165%) brightness(0.68);
+    backdrop-filter: blur(8px) saturate(165%) brightness(0.68) var(--ss-refraction, brightness(1));
+  }
+  .glass-holder[data-docked='false'] .glass-surface {
+    background: var(--nav-glass);
+    -webkit-backdrop-filter: var(--nav-filter);
+    backdrop-filter: var(--nav-filter) var(--ss-refraction, brightness(1));
+  }
+  .glass-holder[data-docked='false'] .glass-search {
+    background: var(--search-glass);
+  }
+}
+.glass-surface::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  padding: 1px;
+  opacity: 0.58;
+  background: linear-gradient(155deg, #fff, #fff6 32%, #fff3 65%, #fffd);
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+.dark .glass-surface::before {
+  opacity: 0.24;
+}
+/* The moving silhouette replaces just the two glass backgrounds. The buttons
+   and their pointer capture stay in place throughout the gesture. */
+.fluid-backdrop {
+  position: absolute;
+  left: 50%;
+  pointer-events: none;
+  color: rgb(53 69 91 / 11%);
+}
+.dark .fluid-backdrop {
+  color: rgb(255 255 255 / 14%);
+}
+.fluid-glass {
+  position: absolute;
+  inset: 0;
+  background: var(--pane);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .fluid-glass {
+    background: radial-gradient(circle at calc(100% - 42px) 50%, #beffef78, transparent 56px), var(--nav-glass);
+    -webkit-backdrop-filter: var(--nav-filter);
+    backdrop-filter: var(--nav-filter) var(--ss-refraction, brightness(1));
+  }
+  .dark .fluid-glass {
+    background: var(--nav-glass);
+  }
+}
+/* Paint the fine outline above the lens so it cannot refract its own edge. */
+.fluid-backdrop > svg {
+  position: relative;
+  z-index: 2;
+}
+.glass-holder[data-docked='false'] .fluid-backdrop ~ .glass-surface {
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.glass-holder .fluid-backdrop ~ .glass-surface::before {
+  display: none;
+}
+.glass-holder:not(:has(.fluid-backdrop)) .glass-search[data-highlighted] {
+  color: var(--ss-green);
+}
+.glass-search-mark {
+  --slot: var(--search-slot);
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: calc(var(--nav-size) - 10px);
+  pointer-events: none;
+}
+/* Run the same motion on the neutral glyph and its clipped colour layer.
+   Selection drives playback so passing over a tab never triggers a cascade. */
+@media (prefers-reduced-motion: no-preference) {
+  .glass-bar button[aria-current="page"] .glass-icon {
+    overflow: visible;
+    animation: ss-symbol-land 420ms 50ms both;
+    transform-origin: 50% 78%;
+  }
+  .glass-bar button[aria-current="page"] [data-serve-icon="CalendarDays"] {
+    animation-name: ss-calendar-flip;
+    transform-origin: 50% 24%;
+  }
+  .glass-bar button[aria-current="page"] [data-serve-icon="Layers3"] path {
+    animation: ss-layer-lift 340ms 80ms both;
+  }
+  .glass-bar button[aria-current="page"] [data-serve-icon="Layers3"] path:nth-child(2) {
+    animation-delay: 138ms;
+  }
+  .glass-bar button[aria-current="page"] [data-serve-icon="Layers3"] path:nth-child(3) {
+    animation-delay: 196ms;
+  }
+  .glass-bar button[aria-current="page"] .glass-icon circle {
+    animation: ss-chat-dot 235ms 75ms both;
+  }
+  .glass-bar button[aria-current="page"] .glass-icon circle:nth-of-type(2) { animation-delay: 155ms; }
+  .glass-bar button[aria-current="page"] .glass-icon circle:nth-of-type(3) { animation-delay: 235ms; }
+  button[aria-expanded="true"] > [data-serve-icon="Bell"] {
+    transform-origin: 50% 15%;
+    animation: ss-bell 475ms ease-out;
+  }
+  .search-sheet .tools-head [data-serve-icon="Settings"] {
+    animation: ss-gear 420ms 110ms ease-out both;
+  }
+}
+@keyframes ss-symbol-land {
+  0%, 100% { transform: none; }
+  22% { transform: scale(1.08, .88); }
+  52% { transform: translateY(-2px) scale(.97, 1.09); }
+  78% { transform: scale(1.03, .97); }
+}
+@keyframes ss-calendar-flip {
+  0%, 100% { transform: none; }
+  30% { transform: perspective(64px) rotateX(-58deg); }
+  63% { transform: perspective(64px) rotateX(18deg); }
+}
+@keyframes ss-layer-lift {
+  0%, 100% { transform: translateY(0); }
+  35% { transform: translateY(-2.8px); }
+  73% { transform: translateY(.5px); }
+}
+@keyframes ss-chat-dot {
+  0%, 100% { opacity: 0; }
+  42% { opacity: 1; }
+}
+@keyframes ss-bell {
+  0%, 100% { transform: none; }
+  20% { transform: rotate(17deg); }
+  43% { transform: rotate(-13deg); }
+  64% { transform: rotate(8deg); }
+  84% { transform: rotate(-4deg); }
+}
+@keyframes ss-gear {
+  from { transform: rotate(-50deg); }
+  70% { transform: rotate(5deg); }
+  to { transform: none; }
+}
+
+/* A second copy of the glyph is revealed only inside the moving lens. */
+.glass-holder button .glass-ink {
+  --shift: calc((var(--lens-center) - var(--slot)) * 100%);
+  --side: calc((1 - var(--lens-width)) * 50%);
+  --end: calc((1 - var(--lens-height)) * 50%);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--ss-green);
+  pointer-events: none;
+  clip-path: inset(var(--end) calc(var(--side) - var(--shift))
+    var(--end) calc(var(--side) + var(--shift))
+    round calc(var(--lens-cap) * var(--lens-width) + var(--lens-round)) / 50%);
+}
+/* A scaled capsule still has straight sides. Ease the corner radii to
+   half of each axis as the lens settles into the circular Search button. */
+.glass-holder {
+  --lens-cap: calc((var(--nav-size) - 10px) * (1 - var(--lens-landing)) / 2);
+  --lens-round: calc(50% * var(--lens-landing));
+}
+.glass-track {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.glass-position {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 5px;
+  width: calc((100% - 10px) / 4);
+  transform: translateX(calc(var(--lens-center) * 100%)) scale(var(--lens-width), var(--lens-height));
+  pointer-events: none;
+}
+.glass-lens {
+  --ss-refraction: brightness(1);
+  position: relative;
+  height: 100%;
+  border-radius: calc(var(--lens-cap) + var(--lens-round)) / 50%;
+  background: rgb(150 150 150 / 18%);
+  box-shadow: inset 0 0 0 1px #ffffff12;
+  transition: scale 120ms ease-out, background-color 140ms, box-shadow 140ms;
+}
+.glass-holder:not([data-dragging]) .glass-bar:has(button:active) .glass-lens {
+  scale: 0.92 0.91;
+}
+.glass-holder[data-dragging] .glass-lens {
+  background-color: rgb(130 149 167 / 16%);
+  box-shadow: inset 0 0 0 1px #ffffff54, 0 3px 12px #0f203526;
+  -webkit-backdrop-filter: saturate(145%) blur(2px);
+  backdrop-filter: saturate(145%) blur(1px) var(--ss-refraction, brightness(1));
+}
+.dark .glass-holder[data-dragging] .glass-lens {
+  background-color: rgb(255 255 255 / 15%);
+  box-shadow: inset 0 0 0 1px #ffffff2e, 0 3px 12px #0003;
+}
+.glass-holder[data-dragging] button {
+  cursor: grabbing;
+}
+.glass-holder:not([data-dragging]) .glass-search:active {
+  transform: scale(0.92, 0.91);
+}
+.glass-bar button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  min-height: calc(var(--nav-size) - 10px);
+  position: relative;
+  color: var(--bar-ink);
+}
+.glass-holder,
+.glass-holder button {
+  touch-action: pan-y pinch-zoom;
+}
+.glass-bar button > span {
+  position: relative;
+  display: grid;
+}
+.glass-bar .glass-icon {
+  width: 26px;
+  height: 26px;
+}
+.glass-holder b,
+.tool-scroll section b {
+  font-size: 11px;
+  letter-spacing: 0;
+  line-height: 16px;
+  min-width: 16px;
+  border-radius: 14px;
+  background: #ce2337;
+  color: white;
+  text-align: center;
+  padding-inline: 3px;
+  font-weight: 700;
+}
+.glass-holder b {
+  position: absolute;
+  top: -3px;
+  z-index: 1;
+  left: 75%;
+  box-shadow: 0 0 0 1.5px var(--ss-paper);
+}
+.glass-holder[data-docked='true'] {
+  inset: auto 0 0;
+  background: var(--ss-paper);
+  padding: 4px 8px calc(5px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--ss-rule);
+  gap: 0;
+}
+[data-docked='true'] :is(.glass-bar, .glass-search) {
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+[data-docked='true'] :is(.glass-bar, .glass-search)::before {
+  display: none;
+}
+[data-docked='true'] .glass-lens {
+  background: var(--ss-tint);
+  box-shadow: none;
+  border-radius: 18px;
+}
+@media (max-width: 360px) {
+  :root {
+    --nav-size: 60px;
+    --nav-gap: 6px;
+    --nav-inset: 12px;
+  }
+}
+.glass-holder[data-searching='true'] {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 130ms ease-in, visibility 0s 130ms;
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  html .glass-holder :is(.glass-bar, .glass-search) {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: var(--pane);
+  }
+}
+@media (max-width: 1023px) {
+  body:not(:has(.search-sheet)):has(:is(input:not([type='checkbox'], [type='radio']), textarea, [contenteditable='true']):focus)
+    .glass-holder:not([data-searching='true']) {
+    display: none;
+  }
+}
+.tool-scroll {
+  padding: 0 20px 24px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.tools-head,
+.tool-scroll button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--ss-text);
+  text-align: left;
+  font-size: 1rem;
+  font-weight: 570;
+  min-height: 48px;
+}
+.tool-scroll button span {
+  flex: auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tool-scroll small {
+  display: block;
+  font-size: 0.825rem;
+  color: var(--ss-muted);
+  font-weight: 430;
+}
+.tool-scroll .round-action {
+  background: var(--ss-rail);
+  justify-content: center;
+  min-height: 46px;
+}
+.tool-scroll h3 {
+  color: var(--ss-muted);
+  font-size: 0.88rem;
+  font-weight: 560;
+  margin: 20px 0 6px;
+}
+.tool-scroll section button {
+  width: 100%;
+  border-bottom: 1px solid var(--ss-rule);
+}
+.tool-scroll section button svg:last-child {
+  width: 17px;
+  color: var(--ss-muted);
+}
+.tool-scroll .tool-exit {
+  color: var(--ss-negative);
+}
+
+html:not(.service-mode-active) [data-ss-modal] > .modal-backdrop {
+  background: rgb(17 26 34 / 25%);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+/* Keep the search and the tab bar on the same centre line. The modal tracks
+   visualViewport, so both controls clear the keyboard while results scroll. */
+[data-ss-modal]:has(> .search-sheet) {
+  align-items: flex-end;
+  padding: calc(12px + env(safe-area-inset-top, 0px))
+    max(var(--nav-inset), env(safe-area-inset-right, 0px))
+    var(--nav-bottom) max(var(--nav-inset), env(safe-area-inset-left, 0px));
+}
+html:not(.service-mode-active) .search-sheet.modal-dialog-viewport {
+  width: 100%;
+  max-width: calc(460px + var(--nav-size) + var(--nav-gap));
+  max-height: 100% !important;
+  margin: 0;
+  background: transparent;
+  color: var(--ss-text);
+  overflow: visible;
+  box-shadow: none !important;
+  animation: none !important;
+  pointer-events: none;
+}
+.search-sheet [data-modal-body] {
+  flex: 0 1 auto;
+  overflow: visible;
+  gap: 8px;
+}
+/* The panel stays still while its inner list scrolls under the curved rim. */
+.search-sheet .search-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: min(36.5rem, 68dvh);
+  overflow: hidden;
+  border-radius: 30px;
+  transform-origin: bottom center;
+  color: var(--ss-text);
+}
+.search-sheet .search-panel::before {
+  z-index: 1;
+}
+.search-sheet .tool-scroll {
+  padding: 12px;
+  scroll-padding-block: 12px;
+  scrollbar-width: none;
+}
+.search-sheet .tool-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* The modal takes over the menu glyph on its first paint. Keep it in the
+   same place while the leading edge of the lens travels left. */
+body:has(.search-sheet) .glass-holder .glass-search,
+.glass-holder[data-searching='true'] .glass-track {
+  visibility: hidden;
+}
+.menu-mark rect {
+  transform-origin: 14px 14px;
+}
+.menu-mark rect:first-child {
+  transform: translateY(calc(-6.5px * (1 - var(--turn, 0)))) rotate(calc(45deg * var(--turn, 0)));
+}
+.menu-mark rect:nth-child(2) {
+  transform: scaleX(calc(1 - var(--turn, 0)));
+  opacity: calc(1 - var(--turn, 0));
+}
+.menu-mark rect:last-child {
+  transform: translateY(calc(6.5px * (1 - var(--turn, 0)))) rotate(calc(-45deg * var(--turn, 0)));
+}
+.search-sheet .search-controls {
+  --search-progress: 1;
+  --from-lens: 0;
+  --origin-width: var(--nav-size);
+  --origin-height: var(--nav-size);
+  --origin-right: 0px;
+  --icon-shift: 0px;
+  --control-height: calc(var(--nav-size) - 10px);
+  --turn: clamp(0, (var(--search-progress) - 0.08) / 0.85, 1);
+  --split: clamp(0, (var(--search-progress) - 0.44) / 0.56, 1);
+  --reveal: clamp(0, (var(--search-progress) - 0.56) / 0.4, 1);
+  order: 1;
+  position: relative;
+  flex: 0 0 var(--nav-size);
+  z-index: 1;
+}
+.search-controls .search-field {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  left: calc((100% - var(--nav-size)) * (1 - var(--search-progress))
+    + (var(--nav-size) - var(--origin-width) - var(--origin-right)) * var(--from-lens));
+  right: calc((var(--control-height) + var(--nav-gap)) * var(--split)
+    + var(--origin-right) * var(--from-lens));
+  height: calc(var(--nav-size) - 10px * var(--search-progress)
+    + (var(--origin-height) - var(--nav-size)) * var(--from-lens));
+  margin: 0;
+  gap: 0;
+  overflow: hidden;
+  padding: 0;
+  border-radius: 100px;
+  cursor: text;
+}
+.search-controls .search-mark {
+  flex: 0 0 52px;
+  display: grid;
+  place-items: center;
+  color: var(--bar-ink);
+  opacity: clamp(0, (var(--search-progress) - 0.22) / 0.48, 1);
+}
+.search-controls .search-mark svg {
+  color: inherit;
+  width: 21px;
+  height: 21px;
+}
+.search-controls .search-field input {
+  width: 0;
+  padding-right: 8px;
+  font-size: max(16px, 1.0625rem);
+  opacity: var(--reveal);
+}
+.search-controls .search-close {
+  position: absolute;
+  top: 5px;
+  right: 0;
+  width: var(--control-height);
+  height: var(--control-height);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  pointer-events: auto;
+  color: var(--bar-ink);
+  color: color-mix(in srgb, var(--ss-green) calc(var(--from-lens) * 100%), var(--bar-ink));
+  transform: translateX(calc(-5px * (1 - var(--split)) + var(--icon-shift) * var(--from-lens)));
+}
+.search-close .close-glass {
+  position: absolute;
+  inset: 0;
+  opacity: var(--split);
+  pointer-events: none;
+}
+.search-close .menu-mark {
+  position: relative;
+  transform: scale(calc(1 - 0.07 * var(--turn)));
+}
+@media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .search-sheet .search-panel {
+      --tool-tile: rgb(255 255 255 / 68%);
+      background: linear-gradient(145deg, #ffffffb0, #ebedf37a 55%, #ffffff9c);
+      -webkit-backdrop-filter: blur(20px) saturate(165%);
+      backdrop-filter: blur(20px) saturate(165%) var(--ss-refraction, brightness(1));
+    }
+    .dark .search-sheet .search-panel {
+      --tool-tile: rgb(31 32 37 / 70%);
+      background: linear-gradient(145deg, #51535a91, #1a1c23b0 72%, #30333c9c);
+    }
+    html:not(.dark) .search-controls .search-field {
+      background: linear-gradient(136deg, #dbfaffad, #ffffffbc 45%, #d9fff2a3);
+    }
+  }
+}
+.search-controls .search-field button {
+  opacity: var(--reveal);
+  margin-right: 6px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  min-height: 44px;
+}
+html .search-sheet input:focus { outline: none !important; box-shadow: none !important; }
+.search-controls input::-webkit-search-cancel-button { display: none; }
+.search-controls input::placeholder { color: var(--ss-muted); opacity: 1; }
+.search-sheet .tools-head {
+  padding: 12px;
+  gap: 8px;
+  background: var(--tool-tile, var(--ss-paper));
+  border-radius: var(--ss-radius);
+}
+.tool-scroll section button {
+  background: var(--tool-tile, var(--ss-paper));
+  min-height: 52px;
+  padding: 10px 14px;
+  font-size: 1.0625rem;
+  font-weight: 500;
+}
+.tool-scroll section:not(.tool-grid) button:first-of-type {
+  border-radius: 18px 18px 0 0;
+}
+.tool-scroll section:not(.tool-grid) button:last-child {
+  border: none;
+  border-bottom-left-radius: 18px;
+  border-bottom-right-radius: 18px;
+}
+.tool-scroll section button:hover,
+.tool-scroll section button:focus-visible {
+  background: var(--ss-rail);
+}
+.tool-scroll section button > svg:first-child {
+  color: var(--ss-green);
+}
+.tool-scroll .tool-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.tool-grid h3 {
+  grid-column: 1 / -1;
+  margin-bottom: 0;
+}
+.tool-scroll .tool-grid button {
+  position: relative;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 18px;
+  font-size: clamp(0.8125rem, 3.6vw, 0.9375rem);
+  font-weight: 560;
+  line-height: 1.25;
+}
+.tool-grid button b {
+  position: absolute;
+  top: -2px;
+  right: 5px;
+}
+.tool-grid button:last-of-type:nth-of-type(odd) {
+  grid-column: 1 / -1;
+}
+@media (max-width: 390px) {
+  .tool-scroll .tool-grid button {
+    gap: 6px;
+    padding-inline: 8px;
+  }
+  .tool-scroll .tool-grid button svg {
+    width: 18px;
+    height: 18px;
+  }
+}
+.tool-scroll #search-list h3 {
+  margin: 0 0 8px 4px;
+}
+.tool-scroll #search-list p {
+  margin: 6px 0 12px 4px;
+}
+.tools-head button > span,
+.tools-head small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 390px) {
+  .search-sheet .tools-head {
+    gap: 4px;
+    padding: 8px;
+  }
+  .search-sheet .tools-head > button:first-child {
+    gap: 6px;
+  }
+  .search-sheet .tools-head small {
+    font-size: 0.75rem;
+  }
+}
+@media (max-width: 359px) {
+  .search-sheet .tools-head {
+    flex-wrap: wrap;
+    justify-content: space-evenly;
+  }
+  .search-sheet .tools-head > button:first-child {
+    flex-basis: 100%;
+  }
+}
+/* Respect the user's contrast and motion preferences in web and installed modes. */
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  html .search-sheet .glass-surface,
+  html .glass-holder[data-docked='false'] :is(.glass-bar, .glass-search) {
+    background: var(--ss-paper);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    outline: 1px solid var(--ss-muted);
+    box-shadow: none;
+  }
+  .fluid-glass {
+    background: var(--ss-paper);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  html .glass-holder .glass-bar .glass-lens {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--ss-tint);
+    box-shadow: none;
+  }
+  html:not(.service-mode-active) [data-ss-modal] > .modal-backdrop {
+    background: rgb(0 0 0 / 60%);
+    backdrop-filter: none;
+  }
+}
+/* Keep the resting panel visible even when another sheet interrupts entry. */
+@media (prefers-reduced-motion: no-preference) {
+  .search-panel[data-open="true"] {
+    animation: ss-panel-in 360ms 65ms cubic-bezier(.18,.85,.3,1.22) backwards;
+  }
+  .search-panel[data-open="false"] {
+    opacity: 0;
+    transform: scale(.96, .84);
+    transition: opacity 160ms ease-out, transform 190ms ease-in-out;
+  }
+}
+@keyframes ss-panel-in {
+  from { opacity: 0; transform: scale(.94, .78); }
+  60% { opacity: 1; }
+  to { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .search-controls {
+    --search-progress: 1 !important;
+  }
+  .search-sheet .search-panel {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  html .glass-holder button > span,
+  html .glass-holder .glass-lens,
+  html .glass-holder .glass-search:active {
+    transform: none;
+    scale: 1 !important;
+    transition: none;
+  }
+}

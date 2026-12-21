@@ -1,0 +1,55 @@
+/* Shared by the app and standalone documents. Leave high contrast mode to the OS. */
+@media (forced-colors: none) {
+  :root {
+    --scroll-ink: 35 46 62;
+    --scroll-inset: 3px;
+  }
+
+  .dark {
+    --scroll-ink: 219 228 240;
+  }
+
+  @media (pointer: coarse), (max-width: 640px) {
+    :root { --scroll-inset: 2px; }
+  }
+
+  /* A narrow visible thumb with a wider, transparent drag target. */
+  ::-webkit-scrollbar {
+    width: calc(3px + 2 * var(--scroll-inset));
+    height: calc(3px + 2 * var(--scroll-inset));
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-track {
+    margin: 6px;
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  ::-webkit-scrollbar-corner { background: transparent; }
+
+  ::-webkit-scrollbar-thumb {
+    min-width: 28px;
+    min-height: 28px;
+    border: var(--scroll-inset) solid transparent;
+    border-radius: 999px;
+    background-clip: padding-box;
+    background-color: rgb(var(--scroll-ink) / 22%);
+  }
+
+  ::-webkit-scrollbar-thumb:hover { background-color: rgb(var(--scroll-ink) / 36%); }
+  ::-webkit-scrollbar-thumb:active { background-color: rgb(var(--scroll-ink) / 50%); }
+
+  /* Non-auto standard properties override the custom thumb in Chromium. */
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: rgb(var(--scroll-ink) / 25%) transparent;
+    }
+  }
+}

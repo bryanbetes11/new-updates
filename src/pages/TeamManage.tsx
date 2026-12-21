@@ -773,7 +773,7 @@ export function TeamManage({ embedded }: TeamManageProps = {}) {
                                   <button onClick={() => startEditing(member)} className="btn-ghost min-h-11 justify-center text-xs">
                                     <Edit3 className="h-3.5 w-3.5" /> Edit
                                   </button>
-                                  <button
+                                  <button aria-haspopup="dialog"
                                     onClick={() => setResetConfirmMember(member)}
                                     disabled={resetDisabled}
                                     title={resetDisabled ? 'Password reset only works after an Auth account exists' : 'Send password reset email'}
@@ -782,7 +782,7 @@ export function TeamManage({ embedded }: TeamManageProps = {}) {
                                     <KeyRound className="h-3.5 w-3.5" /> Reset
                                   </button>
                                   {member.id !== user?.id && (
-                                    <button
+                                    <button aria-haspopup="dialog"
                                       onClick={() => setRemoveConfirmMember(member)}
                                       className="btn-ghost col-span-2 min-h-11 justify-center text-xs text-red-600 dark:text-red-400 sm:col-span-1"
                                     >
@@ -868,7 +868,7 @@ export function TeamManage({ embedded }: TeamManageProps = {}) {
                                   <p className="mt-1 text-xs text-gray-500 dark:text-white/40">Ministry and leadership responsibilities.</p>
                                 </div>
                                 {canManageChurchMembers && (
-                                  <button
+                                  <button aria-haspopup="dialog"
                                     onClick={() => { setShowRoleModal(member.id); setSelectedRole(''); }}
                                     className="btn-ghost min-h-10 shrink-0 text-xs"
                                   >

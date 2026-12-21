@@ -267,14 +267,6 @@ export function NotificationBell() {
             onClick={() => setOpen(false)}
             aria-label="Close notifications"
           />
-          <span
-            className="pointer-events-none fixed inset-0 backdrop-blur-[14px]"
-            style={{
-              WebkitMaskImage: `radial-gradient(ellipse 330px 430px at calc(100% - ${panelPosition.right + Math.min(416, window.innerWidth - 24) / 2}px) ${panelPosition.top + 260}px, black 0%, rgba(0,0,0,0.82) 42%, transparent 100%)`,
-              maskImage: `radial-gradient(ellipse 330px 430px at calc(100% - ${panelPosition.right + Math.min(416, window.innerWidth - 24) / 2}px) ${panelPosition.top + 260}px, black 0%, rgba(0,0,0,0.82) 42%, transparent 100%)`,
-            }}
-            aria-hidden="true"
-          />
           <GlassMotionPanel
             role="dialog"
             aria-modal="true"

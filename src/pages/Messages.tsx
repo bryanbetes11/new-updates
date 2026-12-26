@@ -17,6 +17,7 @@ import { useToast } from '../contexts/ToastContext';
 import { useConversations, type Conversation } from '../hooks/useConversations';
 import { useMessages, type Message } from '../hooks/useMessages';
 import { ConversationSwipe, type ConversationSwipeProps } from '../components/ConversationSwipe';
+import { isIosDevice } from '../lib/device';
 import { usePhoneLayout } from '../hooks/usePhoneLayout';
 import { supabase } from '../lib/supabase';
 import { chatMediaReferences, chatMediaUrl, useChatMediaUrls } from '../lib/chatMedia';
@@ -1543,7 +1544,7 @@ function ComposerMentionHighlight({ text, profiles }: { text: string; profiles: 
   const parts = escaped.length > 0 ? text.split(new RegExp(`(${escaped.join('|')})`, 'gi')) : [text];
 
   return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden px-3.5 py-2 text-[15px] leading-relaxed whitespace-pre-wrap break-words text-gray-900 dark:text-white">
+    <div aria-hidden="true" className="chat-mention-highlight pointer-events-none absolute inset-0 overflow-hidden px-3.5 py-2 text-[15px] leading-relaxed whitespace-pre-wrap break-words text-gray-900 dark:text-white">
       {parts.map((part, index) => mentionDisplays.some(display => display.toLowerCase() === part.toLowerCase())
         ? <span key={`${part}-${index}`} className="rounded bg-emerald-500/10 font-semibold text-emerald-600 dark:bg-emerald-400/10 dark:text-emerald-300">{part}</span>
         : <span key={`${part}-${index}`}>{part}</span>)}
@@ -5528,6 +5529,8 @@ function useMessagesKeyboardInset(active: boolean) {
     document.body.classList.add('messages-chat-active');
     document.body.style.overflow = 'hidden';
     document.documentElement.style.overflow = 'hidden';
+    const isIPhone = isIosDevice() && document.documentElement.dataset.ipadLayout !== 'true';
+    let trackingComposer = false;
     let restingViewportHeight = Math.max(window.innerHeight, window.visualViewport?.height || 0);
 
     const setInset = () => {
@@ -5535,6 +5538,7 @@ function useMessagesKeyboardInset(active: boolean) {
         document.activeElement instanceof HTMLTextAreaElement ||
         (document.activeElement instanceof HTMLElement && document.activeElement.dataset.chatComposer === 'true');
       const viewport = window.visualViewport;
+      if (isIPhone) restingViewportHeight = window.innerHeight;
       const rawKeyboardInset = viewport
         ? Math.max(0, restingViewportHeight - viewport.height - viewport.offsetTop)
         : 0;
@@ -5542,11 +5546,14 @@ function useMessagesKeyboardInset(active: boolean) {
       if (!composerFocused || rawKeyboardInset < 80) {
         restingViewportHeight = Math.max(restingViewportHeight, window.innerHeight, viewport?.height || 0);
       }
-      // iPhone Safari reports the keyboard animation in small visual viewport
-      // increments. React on the first real shrink so the fixed chat pane does
-      // not briefly remain panned above the visible viewport. Keep the proven
-      // higher threshold on tablets and desktop touch devices.
-      const keyboardOpen = composerFocused && rawKeyboardInset > (isPhoneViewport ? 24 : 120);
+      // iPhone Safari can pan by the entire keyboard height, leaving zero bottom
+      // inset. Keep following the visible top even then, and through dismissal
+      // when the field blurs before the viewport returns to full height.
+      const keyboardOpen = isIPhone && viewport
+        ? (composerFocused || trackingComposer) &&
+          (window.innerHeight - viewport.height > 1 || viewport.offsetTop > 0)
+        : composerFocused && rawKeyboardInset > (isPhoneViewport ? 24 : 120);
+      trackingComposer = keyboardOpen;
       const keyboardInset = keyboardOpen ? rawKeyboardInset : 0;
       document.documentElement.classList.toggle('messages-keyboard-open', keyboardOpen);
       if (keyboardOpen && viewport) {

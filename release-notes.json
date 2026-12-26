@@ -1,8 +1,7 @@
 {
-  "headline": "A cleaner mobile layout for Library, Events, and chats.",
+  "headline": "A steadier chat view on iPhone.",
   "highlights": [
-    "Search, filter, and organize videos, songs, and sets from a consistent toolbar.",
-    "Switch between upcoming and past events with text-only tabs.",
-    "Swipe left on a chat to reveal More and Archive."
+    "Keep the conversation name and back button visible when the keyboard opens.",
+    "Keep the message field above the keyboard in Safari and the installed web app."
   ]
 }

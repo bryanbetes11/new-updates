@@ -843,6 +843,11 @@ html[data-touch-feedback="apple"] :is(nav, aside) .touch-feedback-strong {
     animation: nav-icon-pop 0.3s var(--ease-spring);
   }
 
+  /* Avoid focus zoom and keep the mention overlay aligned with the caret. */
+  html[data-phone-layout] .mobile-chat-composer :is(.chat-editable-input, .chat-mention-highlight) {
+    font-size: 16px;
+  }
+
   .chat-editable-input.is-empty::before {
     content: attr(data-placeholder);
     color: rgb(156 163 175);

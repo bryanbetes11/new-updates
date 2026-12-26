@@ -17,7 +17,9 @@ import { SongArtwork } from '../components/SongArtwork';
 import { Avatar } from '../components/Avatar';
 import { HomeAppUpdateCard } from '../components/HomeAppUpdateCard';
 import { hasArtworkArtist } from '../lib/songArtworkEligibility';
-import { deviceCacheScope, readDeviceSnapshot, writeDeviceSnapshot } from '../lib/deviceCache';
+import { usesSessionLists } from '../lib/nativePlatform';
+import { linkEventCards, shouldReplaceSetlistInfo, warmCardImages, type EventCards } from '../lib/eventCardPreview';
+import { deviceCacheScope, listCacheScope, readDeviceSnapshot, writeDeviceSnapshot } from '../lib/deviceCache';
 import { getEventPreparationHighlight, type EventPreparationHighlight, type EventPreparationInput } from '../lib/eventPreparation';
 import { isSetlistMeaningfullyCreated } from '../lib/setlistPersistence';
 import { getAnnouncementPreview } from '../lib/announcementPreview';
@@ -71,6 +73,8 @@ type DashboardArtworkSongRecord = {
   youtube_url?: string | null;
 };
 type DashboardSetlistArtwork = {
+  created_at: string;
+  submitted_at: string | null;
   event_id?: string | null;
   status?: string | null;
   setlist_songs?: DashboardSongArtwork[] | null;
@@ -427,7 +431,7 @@ async function getSongArtworkUrls(setlistSongs?: DashboardSongArtwork[] | null) 
       return true;
     });
 
-  if (youtubeUrls.length >= 4) return youtubeUrls;
+  if (usesSessionLists() || youtubeUrls.length >= 4) return youtubeUrls;
 
   const publicUrls = await Promise.all(orderedSongs.map(fetchPublicSongArtwork));
   publicUrls.forEach((url) => {
@@ -448,6 +452,7 @@ export function Dashboard() {
 function AccountDashboard() {
   const { user, profile, offlineMode, isLeader, isOrgAdmin, isPlatformOwner, isProductionDirector, capabilities } = useAuth();
   const cacheScope = deviceCacheScope(user?.id, profile?.org_id);
+  const listScope = listCacheScope(user?.id, profile?.org_id);
   const dashboardKey = user?.id && profile?.org_id ? `${user.id}:${profile.org_id}` : null;
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -726,7 +731,7 @@ function AccountDashboard() {
             withDashboardTimeout(
               supabase
                 .from('setlists')
-                .select('event_id, status, setlist_songs(id, song_id, position, youtube_url, songs(id, title, artist, youtube_url))')
+                .select('event_id, status, created_at, submitted_at, setlist_songs(id, song_id, position, youtube_url, songs(id, title, artist, youtube_url))')
                 .in('event_id', artworkEventIds),
               emptyList,
               'Dashboard event song artwork',
@@ -776,6 +781,7 @@ function AccountDashboard() {
       const artworkSongIds = Array.from(new Set(
         eventSetlistRows.flatMap((setlist) =>
           (setlist.setlist_songs || [])
+            .filter(song => !getDashboardArtworkSong(song))
             .map((song) => song.song_id)
             .filter((id): id is string => Boolean(id))
         )
@@ -792,6 +798,7 @@ function AccountDashboard() {
         });
       }
 
+      const sets: EventCards['sets'] = {};
       const artworkByEventId: Record<string, string[]> = {};
       const artworkSongsByEventId: Record<string, DashboardSongArtwork[]> = {};
       await Promise.all(eventSetlistRows.map(async (setlist) => {
@@ -802,6 +809,13 @@ function AccountDashboard() {
           .sort((a, b) => (a.position ?? 999) - (b.position ?? 999))
           .slice(0, 4);
         const urls = await getSongArtworkUrls(hydratedSongs);
+        if (setlist.status && isSetlistMeaningfullyCreated(setlist)) {
+          const card = {
+            status: setlist.status, created_at: setlist.created_at, submitted_at: setlist.submitted_at,
+            artworkUrls: urls, artworkSongs: orderedSongs, songCount: hydratedSongs.length,
+          };
+          if (shouldReplaceSetlistInfo(sets[setlist.event_id], card)) sets[setlist.event_id] = card;
+        }
         if (urls.length > 0 && (!artworkByEventId[setlist.event_id] || artworkByEventId[setlist.event_id].length < urls.length)) {
           artworkByEventId[setlist.event_id] = urls;
         }
@@ -825,6 +839,11 @@ function AccountDashboard() {
           artworkSongsByEventId[event.id] = artworkSongsByEventId[event.linked_event_id];
         }
       });
+      if (usesSessionLists() && listScope && !loadIssues.has('events') && !loadIssues.has('setlists')) {
+        linkEventCards(events, sets);
+        void writeDeviceSnapshot(listScope, 'events:home', { events, leaders: leaderMap, sets });
+        warmCardImages(events, sets);
+      }
       setEventArtworkMap(artworkByEventId);
       setEventArtworkSongsMap(artworkSongsByEventId);
 
@@ -852,7 +871,7 @@ function AccountDashboard() {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [cacheScope, dashboardKey, isLeader, user]);
+  }, [cacheScope, dashboardKey, isLeader, user, listScope]);
 
   useEffect(() => {
     if (!user || offlineMode) return;

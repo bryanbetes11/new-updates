@@ -16,6 +16,53 @@ export const DEVICE_SNAPSHOT_MAX_BYTES = 32 * 1024 * 1024;
 const MAX_ENTRY_BYTES = 8 * 1024 * 1024;
 const MAX_ENTRIES = 512;
 
+// iOS and the web use short-lived snapshots in the current app session only. Reuse the
+// same size limits, request invalidation and account checks as the disk store.
+export function createSessionSnapshotCache(now = Date.now) {
+  const rows = new Map<string, DeviceSnapshotRow>();
+  let owner: string | null = null;
+  const store = createDeviceSnapshotCache({
+    async rows() {
+      const cutoff = now() - 5 * 60_000;
+      for (const [key, row] of rows) if (row.savedAt < cutoff) rows.delete(key);
+      return [...rows.values()];
+    },
+    async put(row, removeKeys) {
+      if (row.scope !== owner) return;
+      removeKeys.forEach(key => rows.delete(key));
+      rows.set(row.key, row);
+    },
+    async reset(scope, keys) {
+      if (scope !== owner) return;
+      if (keys) keys.forEach(key => rows.delete(key));
+      else rows.clear();
+    },
+  }, now);
+  return {
+    ...store,
+    // The first render after a tab change can use the session copy. Invalidate
+    // synchronously so a pending clear cannot expose an old value for one frame.
+    peek<T>(scope: string | null, key: string): T | undefined {
+      if (!scope || scope !== owner) return;
+      const row = rows.get(JSON.stringify([scope, key]));
+      const time = now();
+      if (row && row.savedAt <= time && time - row.savedAt <= 5 * 60_000) return row.value as T;
+    },
+    clear(scope: string | null, keys?: string[]) {
+      if (scope && scope === owner) {
+        if (keys) keys.forEach(key => rows.delete(JSON.stringify([scope, key])));
+        else rows.clear();
+      }
+      return store.clear(scope, keys);
+    },
+    activate(scope: string | null) {
+      if (scope !== owner) rows.clear();
+      owner = scope;
+      return store.activate(scope);
+    },
+  };
+}
+
 /** Account namespaces persist across sign-out; a synchronous epoch revokes in-flight access. */
 export function createDeviceSnapshotCache(storage: DeviceSnapshotStorage, now = Date.now) {
   let activeScope: string | null = null;

@@ -1,3 +1,5 @@
+import { createConversationOpener } from '../lib/conversationOpener';
+import { usesSessionLists } from '../lib/nativePlatform';
 import { acknowledgeMessage } from '../lib/messageDelivery';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { supabase } from '../lib/supabase';
@@ -83,7 +85,44 @@ function getPayloadSenderId(payload: unknown): string | null {
   return typeof row.sender_id === 'string' ? row.sender_id : null;
 }
 
-export function useMessages(conversationId: string | null) {
+export const INITIAL_CHAT_SIZE = 48;
+const HISTORY_PAGE_SIZE = 500;
+
+function messageQuery(conversationId: string) {
+  return supabase.from('messages')
+    .select(`
+      id, conversation_id, sender_id, content, created_at, is_pinned, reply_to,
+      profiles!sender_id(first_name, last_name, nickname, avatar_url),
+      message_reactions!message_reactions_message_org_fkey(emoji, user_id)
+    `)
+    .eq('conversation_id', conversationId)
+    .is('deleted_at', null);
+}
+
+function asMessages(rows: MessageQueryRow[], replies: Map<string, ReplyMessageQueryRow>): Message[] {
+  return rows.map(message => {
+    const reply = message.reply_to ? replies.get(message.reply_to) : null;
+    return {
+      id: message.id,
+      conversation_id: message.conversation_id,
+      sender_id: message.sender_id,
+      content: message.content,
+      created_at: message.created_at,
+      is_pinned: message.is_pinned ?? false,
+      reply_to: message.reply_to,
+      sender: message.profiles ?? { first_name: null, last_name: null, nickname: null, avatar_url: null },
+      reactions: message.message_reactions ?? [],
+      reply_preview: reply ? { content: reply.content, sender_name: getFullName(reply.profiles) } : null,
+    };
+  });
+}
+
+export function createChatOpener() {
+  return createConversationOpener(id => messageQuery(id)
+    .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(INITIAL_CHAT_SIZE));
+}
+
+export function useMessages(conversationId: string | null, opener?: ReturnType<typeof createChatOpener>) {
   const { user, profile } = useAuth();
   const { toast } = useToast();
   const [messages, setMessages] = useState<Message[]>([]);
@@ -94,6 +133,7 @@ export function useMessages(conversationId: string | null) {
   const typingTimeouts = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const loadedConversationRef = useRef<string | null>(null);
+  const loadedMessageIds = useRef(new Set<string>());
   const fetchRequestRef = useRef(0);
   const readFailureNotifiedRef = useRef(false);
 
@@ -112,16 +152,12 @@ export function useMessages(conversationId: string | null) {
     const isInitialLoad = loadedConversationRef.current !== conversationId;
     if (isInitialLoad) setLoading(true);
 
-    const { data, error } = await supabase
-      .from('messages')
-      .select(`
-        id, conversation_id, sender_id, content, created_at, is_pinned, reply_to,
-        profiles!sender_id(first_name, last_name, nickname, avatar_url),
-        message_reactions!message_reactions_message_org_fkey(emoji, user_id)
-      `)
-      .eq('conversation_id', conversationId)
-      .is('deleted_at', null)
-      .order('created_at', { ascending: true });
+    const paged = usesSessionLists();
+    const query = messageQuery(conversationId).order('created_at', { ascending: !paged });
+    const pageSize = isInitialLoad ? INITIAL_CHAT_SIZE : HISTORY_PAGE_SIZE;
+    if (paged) query.order('id', { ascending: false }).limit(pageSize);
+    const started = paged && isInitialLoad ? opener?.take(conversationId) : undefined;
+    const { data, error } = await (started ?? query);
 
     if (requestId !== fetchRequestRef.current) return;
     if (error) {
@@ -135,36 +171,53 @@ export function useMessages(conversationId: string | null) {
     if (!data) { setLoading(false); return; }
 
     const messageRows = data as unknown as MessageQueryRow[];
-    const replyIds = [...new Set(messageRows.filter(message => message.reply_to).map(message => message.reply_to as string))];
-    let replyMap: Record<string, { content: string; sender_name: string }> = {};
+    if (paged) messageRows.reverse();
+    const replies = new Map<string, ReplyMessageQueryRow>();
+    if (paged) {
+      for (const row of messageRows) replies.set(row.id, row);
+      const needsReply = messageRows.some(row => row.reply_to && !replies.has(row.reply_to));
+      if (isInitialLoad && (messageRows.length === INITIAL_CHAT_SIZE || needsReply)) {
+        // Show the newest page immediately. Keep older pins, search and media
+        // available without waiting for the full thread before first paint.
+        const recent = asMessages(messageRows, replies);
+        const recentIds = new Set(replies.keys());
+        setMessages(current => [...recent, ...current.filter(m =>
+          m.delivery_state === 'sending' && !recentIds.has(m.id))]);
+        setLoading(false);
+      }
+      // A stable tie-breaker keeps equal timestamps and arriving messages
+      // from shifting older pages. Abandon work as soon as a newer read wins.
+      let more = messageRows.length === pageSize;
+      while (more) {
+        const first = messageRows[0];
+        const older = await messageQuery(conversationId)
+          .or(`created_at.lt.${first.created_at},and(created_at.eq.${first.created_at},id.lt.${first.id})`)
+          .order('created_at', { ascending: false }).order('id', { ascending: false })
+          .limit(HISTORY_PAGE_SIZE);
+        if (requestId !== fetchRequestRef.current) return;
+        if (older.error) {
+          toast('error', 'Older messages could not be loaded. Reopen the chat to try again.');
+          return;
+        }
+        const history = (older.data || []) as unknown as MessageQueryRow[];
+        more = history.length === HISTORY_PAGE_SIZE;
+        for (const row of history) replies.set(row.id, row);
+        messageRows.unshift(...history.reverse());
+      }
+    }
+    const replyIds = [...new Set(messageRows.flatMap(m =>
+      m.reply_to && !replies.has(m.reply_to) ? [m.reply_to] : []))];
     if (replyIds.length > 0) {
       const { data: replyData } = await supabase
         .from('messages')
         .select('id, content, profiles!sender_id(first_name, last_name, nickname)')
         .in('id', replyIds);
-      if (replyData) {
-        const replyRows = replyData as unknown as ReplyMessageQueryRow[];
-        replyMap = Object.fromEntries(replyRows.map(reply => {
-          const p = reply.profiles;
-          const senderName = getFullName(p);
-          return [reply.id, { content: reply.content, sender_name: senderName }];
-        }));
-      }
+      for (const reply of (replyData || []) as unknown as ReplyMessageQueryRow[]) replies.set(reply.id, reply);
     }
 
     if (requestId !== fetchRequestRef.current) return;
-    const serverMessages: Message[] = messageRows.map(message => ({
-      id: message.id,
-      conversation_id: message.conversation_id,
-      sender_id: message.sender_id,
-      content: message.content,
-      created_at: message.created_at,
-      is_pinned: message.is_pinned ?? false,
-      reply_to: message.reply_to,
-      sender: message.profiles ?? { first_name: null, last_name: null, nickname: null, avatar_url: null },
-      reactions: message.message_reactions ?? [],
-      reply_preview: message.reply_to ? (replyMap[message.reply_to] ?? null) : null,
-    }));
+    const serverMessages = asMessages(messageRows, replies);
+    if (paged) loadedMessageIds.current = new Set(serverMessages.map(message => message.id));
     setMessages(current => {
       const localById = new Map(current.map(message => [message.id, message]));
       const serverIds = new Set(serverMessages.map(message => message.id));
@@ -181,7 +234,7 @@ export function useMessages(conversationId: string | null) {
     });
     loadedConversationRef.current = conversationId;
     setLoading(false);
-  }, [conversationId]);
+  }, [conversationId, opener, toast]);
 
   const markRead = useCallback(async () => {
     if (!conversationId || !user) return;
@@ -247,7 +300,14 @@ export function useMessages(conversationId: string | null) {
       })
       .on('postgres_changes', {
         event: '*', schema: 'public', table: 'message_reactions',
-      }, fetchMessages)
+      }, payload => {
+        // The reactions stream covers every thread. A change to another
+        // conversation should not trigger a complete history refresh here.
+        const row = payload.eventType === 'DELETE' ? payload.old : payload.new;
+        if (usesSessionLists() && loadedConversationRef.current === conversationId &&
+            typeof row?.message_id === 'string' && !loadedMessageIds.current.has(row.message_id)) return;
+        void fetchMessages();
+      })
       .on('postgres_changes', {
         event: 'UPDATE', schema: 'public', table: 'conversation_members',
         filter: `conversation_id=eq.${conversationId}`,

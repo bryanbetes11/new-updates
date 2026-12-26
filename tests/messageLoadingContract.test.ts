@@ -16,6 +16,7 @@ assert.doesNotMatch(
 );
 assert.match(
   source,
-  /const \{ data, error \} = await supabase[\s\S]*?if \(error\)[\s\S]*?setLoadError/,
+  /const query = messageQuery\(conversationId\)[\s\S]*?const \{ data, error \} = await \(started \?\? query\);[\s\S]*?if \(error\)\s*\{[^}]*setLoadError\(/,
   'message loading failures must be surfaced instead of becoming a silent empty conversation',
 );
+assert.match(source, /if \(older\.error\)\s*\{[^}]*toast\('error'/, 'a history failure must leave recent messages visible and explain the issue');

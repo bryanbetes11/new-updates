@@ -1232,7 +1232,7 @@ export function EventDetail({ inDialog = false }: { inDialog?: boolean }) {
     const requestedIdentity = activeDetailIdentity;
     const sequence = ++fetchSequenceRef.current;
     fetchingDetailSequenceRef.current = sequence;
-    if (invalidateFirst) await invalidateDeviceSnapshots(cacheScope, ['events:list', 'library:songs-sets']).catch(() => {});
+    if (invalidateFirst) await invalidateDeviceSnapshots(viewScope, ['events:list', 'library:songs-sets']).catch(() => {});
     try {
       const eventRes = await supabase.from('events').select('*').eq('id', id).maybeSingle();
       if (eventRes.error) throw eventRes.error;
@@ -3638,7 +3638,7 @@ export function EventDetail({ inDialog = false }: { inDialog?: boolean }) {
       return;
     }
     setShowDeleteEvent(false);
-    await invalidateDeviceSnapshots(cacheScope, ['events:list', `events:detail:${id}`]).catch(() => {});
+    await invalidateDeviceSnapshots(viewScope, ['events:list', `events:detail:${id}`]).catch(() => {});
     toast('success', 'Event deleted');
     navigate('/events', {
       replace: true,

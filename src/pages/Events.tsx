@@ -3,7 +3,7 @@ import { PhoneToolbar } from '../components/PhoneToolbar';
 import { usePhoneLayout } from '../hooks/usePhoneLayout';
 import { rememberGlassOrigin } from '../hooks/useGlassOrigin';
 import { isSetlistMeaningfullyCreated } from '../lib/setlistPersistence';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { SetlistRequiredToggle } from '../components/SetlistRequiredToggle';
 import { InactiveEventAssignmentCard } from '../components/InactiveEventAssignmentCard';
 import { useEventAssignmentIssues } from '../hooks/useEventAssignmentIssues';
@@ -16,8 +16,9 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { Calendar, Plus, Search, Users, Trash2, CalendarOff, AlertCircle, Clock, Timer, X, PartyPopper, Heart, Sparkles, List, CheckCircle } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
-import { deviceCacheScope, readDeviceSnapshot, writeDeviceSnapshot, invalidateDeviceSnapshots } from '../lib/deviceCache';
+import { peekListSnapshot, readDeviceSnapshot, writeDeviceSnapshot, invalidateDeviceSnapshots } from '../lib/deviceCache';
 import { prefetchEventDetails } from '../lib/prefetchEventDetails';
+import { usesSessionLists } from '../lib/nativePlatform';
 import { useToast } from '../contexts/ToastContext';
 import { Modal } from '../components/Modal';
 import { Select } from '../components/Select';
@@ -28,6 +29,8 @@ import { EmptyState } from '../components/EmptyState';
 import { formatTime12Hour } from '../lib/timeFormat';
 import { withRequestTimeout } from '../lib/requestTimeout';
 import { describeSetlistReviewAge, isSetlistPendingProcess } from '../lib/setlistReviewAge';
+import { linkEventCards, shouldReplaceSetlistInfo, type EventCards, type UpcomingPreview,
+  type EventSongArtwork, type ArtworkSongRecord, type SetlistInfo } from '../lib/eventCardPreview';
 import { EventArtwork } from '../components/EventArtwork';
 import { EventTypeLabel } from '../components/EventTypeLabel';
 import { EventDateChip } from '../components/EventDateChip';
@@ -47,37 +50,6 @@ import { isParticipantRole } from '../lib/eventAssignmentRoles';
 interface AssignmentRow { user_id: string; role_id: string; }
 const ALL_MEMBERS_USER_ID = '__all_active_members__';
 interface CalendarEntry { type: 'birthday' | 'leave'; date: string; name: string; reason?: string; status?: string; userId?: string; }
-interface EventSongArtwork {
-  id: string;
-  song_id?: string | null;
-  position?: number | null;
-  youtube_url?: string | null;
-  songs?: {
-    id?: string | null;
-    title?: string | null;
-    artist?: string | null;
-    youtube_url?: string | null;
-  } | Array<{
-    id?: string | null;
-    title?: string | null;
-    artist?: string | null;
-    youtube_url?: string | null;
-  }> | null;
-}
-interface ArtworkSongRecord {
-  id?: string | null;
-  title?: string | null;
-  artist?: string | null;
-  youtube_url?: string | null;
-}
-interface SetlistInfo {
-  status: string;
-  created_at: string;
-  submitted_at: string | null;
-  artworkUrls?: string[];
-  artworkSongs?: EventSongArtwork[];
-  songCount?: number;
-}
 interface RelatedProfile {
   first_name?: string | null;
   last_name?: string | null;
@@ -226,7 +198,9 @@ async function getEventSongArtworkUrls(setlistSongs?: EventSongArtwork[] | null)
       return true;
     });
 
-  if (artworkUrls.length >= 4) return artworkUrls;
+  // EventArtwork fills missing tiles on mounted cards. Avoid blocking the list
+  // on external artwork requests for every set, including hidden past events.
+  if (usesSessionLists() || artworkUrls.length >= 4) return artworkUrls;
 
   const publicUrls = await Promise.all(orderedSongs.map(fetchPublicSongArtwork));
   publicUrls.forEach((url) => {
@@ -926,16 +900,6 @@ type EventListItem =
   | { kind: 'event'; sortDate: string; sortKey: string; event: Event }
   | { kind: 'birthday'; sortDate: string; sortKey: string; entry: CalendarEntry };
 
-function scoreSetlistInfo(info: SetlistInfo) {
-  const statusScore = info.status === 'approved' ? 100 : isSetlistPendingProcess(info.status) ? 50 : 0;
-  return statusScore + (info.artworkUrls?.length || 0) * 10 + (info.songCount || 0);
-}
-
-function shouldReplaceSetlistInfo(current: SetlistInfo | undefined, next: SetlistInfo) {
-  if (!current) return true;
-  return scoreSetlistInfo(next) > scoreSetlistInfo(current);
-}
-
 function groupEventItemsByMonth(items: EventListItem[]) {
   const groups = new Map<string, EventListItem[]>();
   items.forEach((item) => {
@@ -1037,7 +1001,7 @@ export function Events() {
   }, [phone]);
   const canCreateEvent = isLeader || isOrgAdmin;
   const viewScope = !authLoading && user?.id && profile?.id === user.id && profile.org_id ? JSON.stringify([user.id, profile.org_id]) : null;
-  const cacheScope = viewScope ? deviceCacheScope(user?.id, profile?.org_id) : null;
+  const cacheScope = viewScope;
   const activeScopeRef = useRef(viewScope);
   activeScopeRef.current = viewScope;
   const fetchSequenceRef = useRef(0);
@@ -1055,7 +1019,9 @@ export function Events() {
       : undefined);
   }, [location, navigate]);
   const [events, setEvents] = useState<Event[]>([]);
-  const { groups: inactiveAssignments, declined: declinedAssignments, availabilityState, unavailable: inactiveChecksUnavailable } = useEventAssignmentIssues(events);
+  const { groups: inactiveAssignments, declined: declinedAssignments, availabilityState: assignmentState, unavailable: inactiveChecksUnavailable } = useEventAssignmentIssues(events);
+  const [leaveState, setLeaveState] = useState<AvailabilityState>('loading');
+  const availabilityState = leaveState === 'ready' ? assignmentState : leaveState;
   const openListedEvent = (eventId: string) => openEvent(eventId, inactiveAssignments[eventId]?.length ? 'team' : undefined);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -1095,12 +1061,23 @@ export function Events() {
     let primaryApplied = false;
     if (invalidateFirst) await invalidateDeviceSnapshots(cacheScope, ['events:list']).catch(() => {});
     try {
-      const [eventsRes, membersRes, userRolesRes, birthdaysRes, leaveRes, songLeadersRes, setlistsRes, sundayServicesRes] = await Promise.all([
-        withRequestTimeout(supabase.from('events').select('*').order('event_date', { ascending: false }), { ...emptyListResponse(), status: 0 }, 'Events list'),
+      const [eventsRes, membersRes, userRolesRes, leaveRes, songLeadersRes, setlistsRes] = await Promise.all([
+        withRequestTimeout(supabase.from('events').select('*').order('event_date', { ascending: false }), { ...emptyListResponse(), status: 0 }, 'Events list').then(result => {
+          // The list can appear while members, assignments and sets are loading.
+          // Keep editing disabled until the full refresh below has completed.
+          if (usesSessionLists() && !invalidateFirst && !result.error && result.status !== 0 &&
+              activeScopeRef.current === requestedScope && sequence === fetchSequenceRef.current) {
+            networkAppliedRef.current = true;
+            setEvents(result.data || []);
+            void writeDeviceSnapshot(cacheScope, 'events:list', result.data || []);
+            setVisibleScope(requestedScope);
+            setLoading(false);
+          }
+          return result;
+        }),
         withRequestTimeout(supabase.from('profiles').select('id, first_name, last_name, gender, birthday'), emptyListResponse(), 'Event members list'),
         withRequestTimeout(supabase.from('user_roles').select('user_id, role_id'), emptyListResponse(), 'Event member roles'),
-        withRequestTimeout(supabase.from('profiles').select('first_name, last_name, birthday').not('birthday', 'is', null), emptyListResponse(), 'Birthdays list'),
-        withRequestTimeout(supabase.from('user_availability').select('user_id, request_type, leave_type, unavailable_date, start_date, end_date, status, reason, profiles!user_availability_user_id_fkey(first_name, last_name)').eq('status', 'approved'), emptyListResponse(), 'Approved leave list'),
+        withRequestTimeout(supabase.from('user_availability').select('user_id, request_type, leave_type, unavailable_date, start_date, end_date, status, reason, profiles!user_availability_user_id_fkey(first_name, last_name)').eq('status', 'approved'), { ...emptyListResponse(), status: 0 }, 'Approved leave list'),
         withRequestTimeout(supabase.from('event_assignments').select('event_id, profiles(first_name, last_name, gender), roles!inner(name)').eq('roles.name', 'Song Leader'), emptyListResponse(), 'Song leader list'),
         withRequestTimeout(
           supabase
@@ -1109,7 +1086,6 @@ export function Events() {
           emptyListResponse(),
           'Event setlist statuses',
         ),
-        withRequestTimeout(supabase.from('events').select('*').eq('event_type', 'Sunday Service').gte('event_date', new Date().toISOString().split('T')[0]).order('event_date'), emptyListResponse(), 'Upcoming Sunday services'),
       ]);
       if (activeScopeRef.current !== requestedScope || sequence !== fetchSequenceRef.current) return;
       if (eventsRes.error || eventsRes.status === 0) throw eventsRes.error || new Error('Events list unavailable');
@@ -1120,11 +1096,14 @@ export function Events() {
       setCacheState('fresh');
       networkAppliedRef.current = true;
       networkFailedRef.current = false;
-      void writeDeviceSnapshot(cacheScope, 'events:list', eventsRes.data || []);
-      void prefetchEventDetails(cacheScope, user?.id, eventsRes.data || []).catch(() => undefined);
+      if (!usesSessionLists() || invalidateFirst) void writeDeviceSnapshot(cacheScope, 'events:list', eventsRes.data || []);
+      if (!usesSessionLists()) void prefetchEventDetails(cacheScope, user?.id, eventsRes.data || []).catch(() => undefined);
       setMembers(membersRes.data || []);
       setMemberRoles(userRolesRes.data || []);
-      setSundayServices(sundayServicesRes.data || []);
+      const today = new Date().toISOString().slice(0, 10);
+      setSundayServices((eventsRes.data || []).filter((event: Event) =>
+        event.event_type === 'Sunday Service' && event.event_date >= today
+      ).reverse());
 
       const slMap: Record<string, string> = {};
       (songLeadersRes.data || []).forEach(assignment => {
@@ -1157,6 +1136,7 @@ export function Events() {
       const songIds = Array.from(new Set(
         setlistRows.flatMap(setlist =>
           (setlist.setlist_songs || [])
+            .filter((song: EventSongArtwork) => !getEventArtworkSong(song))
             .map((song: EventSongArtwork) => song.song_id)
             .filter((id: string | null | undefined): id is string => Boolean(id))
         )
@@ -1194,15 +1174,14 @@ export function Events() {
         }
       }));
       if (activeScopeRef.current !== requestedScope || sequence !== fetchSequenceRef.current) return;
-      (eventsRes.data || []).forEach((event: Event) => {
-        if (event.linked_event_id && setlistMap[event.linked_event_id] && shouldReplaceSetlistInfo(setlistMap[event.id], setlistMap[event.linked_event_id])) {
-          setlistMap[event.id] = setlistMap[event.linked_event_id];
-        }
-      });
+      linkEventCards(eventsRes.data || [], setlistMap);
       setSetlistInfoMap(setlistMap);
+      if (usesSessionLists() && !setlistsRes.error && !songLeadersRes.error) {
+        void writeDeviceSnapshot(cacheScope, 'events:cards', { leaders: slMap, sets: setlistMap });
+      }
 
       const entries: CalendarEntry[] = [];
-      (birthdaysRes.data || []).forEach(profile => {
+      (membersRes.data || []).forEach(profile => {
         if (profile.birthday) {
           const thisYear = new Date().getFullYear();
           entries.push({ type: 'birthday', date: `${thisYear}-${profile.birthday.slice(5)}`, name: `${profile.first_name} ${profile.last_name}` });
@@ -1221,10 +1200,13 @@ export function Events() {
         }
       });
       setCalendarEntries(entries);
+      setLeaveState(leaveRes.error || leaveRes.status === 0 ? 'unavailable' : 'ready');
     } catch (error) {
       console.error('Fetch events error:', error);
       if (activeScopeRef.current === requestedScope && sequence === fetchSequenceRef.current) {
         networkFailedRef.current = true;
+        setLeaveState('unavailable');
+        setVisibleScope(requestedScope);
         setCacheState(primaryApplied ? 'fresh' : 'offline');
       }
     } finally {
@@ -1232,16 +1214,28 @@ export function Events() {
     }
   }, [cacheScope, viewScope, user?.id]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     networkAppliedRef.current = false;
     networkFailedRef.current = false;
     setLoading(true);
     setCacheState('loading');
     setVisibleScope(null);
     setEvents([]);
+    const cards = peekListSnapshot<EventCards>(cacheScope, 'events:cards');
+    const home = peekListSnapshot<UpcomingPreview>(cacheScope, 'events:home');
+    setSongLeaderMap(cards?.leaders ?? home?.leaders ?? {});
+    setSetlistInfoMap(cards?.sets ?? home?.sets ?? {});
+    setCalendarEntries([]);
+    setLeaveState(offlineMode ? 'unavailable' : 'loading');
     if (!viewScope) return;
     let active = true;
-    void readDeviceSnapshot<Event[]>(cacheScope, 'events:list').then(snapshot => {
+    const saved = peekListSnapshot<Event[]>(cacheScope, 'events:list');
+    if (saved) {
+      setEvents(saved);
+      setVisibleScope(viewScope);
+      setCacheState(offlineMode ? 'offline' : 'saved');
+      setLoading(false);
+    } else void readDeviceSnapshot<Event[]>(cacheScope, 'events:list').then(snapshot => {
       if (!active || networkAppliedRef.current || activeScopeRef.current !== viewScope) return;
       if (!snapshot) {
         if (offlineMode) {
@@ -1485,12 +1479,15 @@ export function Events() {
     setSundayServices(prev => prev.map(event => event.id === updatedEvent.id ? updatedEvent : event));
   };
 
+  const homePreview = (loading || (cacheState === 'offline' && !events.length)) && !offlineMode && activeTab === 'upcoming' && desktopView === 'list'
+    ? peekListSnapshot<UpcomingPreview>(cacheScope, 'events:home') : undefined;
+  const displayedEvents = homePreview?.events ?? events;
   const today = startOfDay(lifecycleNow);
-  const upcomingEvents = events.filter(e => !isEventCompleted(e));
+  const upcomingEvents = displayedEvents.filter(e => !isEventCompleted(e));
   const pastEvents = events.filter(e => isEventCompleted(e));
   const approvedLeaveToday = calendarEntries.filter(e => e.type === 'leave' && e.date === format(today, 'yyyy-MM-dd')).length;
 
-  const filtered = events.filter(e => {
+  const filtered = displayedEvents.filter(e => {
     const matchSearch = !search || e.title.toLowerCase().includes(search.toLowerCase());
     const matchTab = activeTab === 'upcoming' ? !isEventCompleted(e) : isEventCompleted(e);
     return matchSearch && matchTab;
@@ -1509,12 +1506,19 @@ export function Events() {
     ...(widePhone ? [{ id: 'calendar' as const, label: 'Calendar', count: calendarEvents.length }] : []),
   ] as const;
 
-  if (loading || visibleScope !== viewScope) return <div className="page-container"><EventsSkeleton /></div>;
+  const showingPreview = Boolean(homePreview && filtered.length && !showCalendar);
+  if (!showingPreview && (loading || visibleScope !== viewScope)) return <div className="page-container"><EventsSkeleton /></div>;
 
   return (
     <div className="events-theme page-container page-bottom-pad relative overflow-hidden bg-[#f6f8fb] text-slate-900 dark:bg-[#050505] dark:text-white">
       <div className="events-desktop-content relative mx-auto max-w-2xl space-y-5 px-4 pb-6 pt-4 sm:space-y-6 sm:px-6 sm:pt-5 md:max-w-[860px] md:px-8 lg:max-w-6xl xl:max-w-[1560px]">
 
+        {cacheState === 'offline' && (
+          <p role="status" className="text-sm text-amber-700 dark:text-amber-300">
+            {displayedEvents.length ? 'Showing saved events. The latest schedule is unavailable.' : 'The schedule could not be loaded.'}
+            {!offlineMode && <button type="button" className="ml-2 font-bold" onClick={() => void fetchEvents()}>Retry</button>}
+          </p>
+        )}
         <DesktopPageHeading eyebrow="Schedule" title="Events" description="Plan services, review setlists, and see who is available." action={canCreateEvent ? (
           <button aria-haspopup="dialog" type="button" onClick={() => openCreateEvent()} className="desktop-create-event inline-flex h-10 items-center gap-2 px-4 text-[12px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
             <Plus className="h-4 w-4" /> Create Event

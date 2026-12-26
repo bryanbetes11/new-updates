@@ -1,4 +1,5 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
+import { usesSessionLists } from '../lib/nativePlatform';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { CONVERSATIONS_REFRESH_EVENT } from '../lib/realtimeSignals';
@@ -46,11 +47,13 @@ interface ConversationRpcRow extends Omit<Conversation, 'members' | 'last_messag
 }
 
 export function useConversations() {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
+  const request = useRef(0);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(true);
 
   const fetchConversations = useCallback(async () => {
+    const sequence = ++request.current;
     if (!user) {
       setConversations([]);
       setLoading(false);
@@ -64,6 +67,7 @@ export function useConversations() {
         'Conversations list',
       );
 
+      if (sequence !== request.current) return;
       if (error) {
         console.error('Fetch conversations error:', error);
         setConversations([]);
@@ -79,6 +83,19 @@ export function useConversations() {
         unread_count: Number(conversation.unread_count) || 0,
       }));
 
+      result.sort((a, b) => {
+        const aActivity = Math.max(Date.parse(a.updated_at), Date.parse(a.last_message?.created_at ?? a.created_at));
+        const bActivity = Math.max(Date.parse(b.updated_at), Date.parse(b.last_message?.created_at ?? b.created_at));
+        return bActivity - aActivity;
+      });
+
+      // A direct link can open as soon as membership is known. Event labels
+      // are supplemental and should not hold up the message pane.
+      if (usesSessionLists()) {
+        setConversations(result);
+        setLoading(false);
+      }
+
       const eventIds = [...new Set(result.flatMap(conversation => conversation.event_id ? [conversation.event_id] : []))];
       if (eventIds.length > 0) {
         const { data: eventRows, error: eventError } = await withRequestTimeout(
@@ -87,37 +104,34 @@ export function useConversations() {
           'Conversation event dates',
         );
 
+        if (sequence !== request.current) return;
         if (eventError) {
           console.error('Fetch conversation event dates error:', eventError);
         } else {
           const eventDates = new Map(
             ((eventRows || []) as Array<{ id: string; event_date: string | null; event_type: string | null }>).map(event => [event.id, event]),
           );
-          result.forEach(conversation => {
+          setConversations(result.map(conversation => {
             const event = conversation.event_id ? eventDates.get(conversation.event_id) : null;
-            conversation.event_date = event?.event_date ?? null;
-            conversation.event_type = event?.event_type ?? null;
-          });
+            return event ? { ...conversation, event_date: event.event_date, event_type: event.event_type } : conversation;
+          }));
+          return;
         }
       }
-      result.sort((a, b) => {
-        const aActivity = Math.max(Date.parse(a.updated_at), Date.parse(a.last_message?.created_at ?? a.created_at));
-        const bActivity = Math.max(Date.parse(b.updated_at), Date.parse(b.last_message?.created_at ?? b.created_at));
-        return bActivity - aActivity;
-      });
-
-      setConversations(result);
+      if (!usesSessionLists()) setConversations(result);
     } catch (error) {
+      if (sequence !== request.current) return;
       console.error('Fetch conversations error:', error);
       setConversations([]);
     } finally {
-      setLoading(false);
+      if (sequence === request.current) setLoading(false);
     }
   }, [user]);
 
   useEffect(() => {
-    fetchConversations();
-  }, [fetchConversations]);
+    void fetchConversations();
+    return () => { request.current += 1; };
+  }, [fetchConversations, profile?.org_id]);
 
   useEffect(() => {
     if (!user) return;

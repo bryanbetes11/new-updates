@@ -165,7 +165,7 @@ Deno.serve(async (req: Request) => {
         .from("events")
         .select(`
           id, org_id, title, event_date, event_type, start_time, linked_event_id,
-          event_assignments(user_id, status, profiles(first_name, last_name))
+          event_assignments(user_id, status)
         `)
         .eq("event_date", phToday)
         .not("start_time", "is", null);
@@ -201,6 +201,28 @@ Deno.serve(async (req: Request) => {
         const preStartReminder = new Date(eventStart.getTime() - policy.attendance_pre_start_reminder_minutes * 60 * 1000);
         const graceEndingSoon = new Date(eventStart.getTime() + Math.max(policy.attendance_grace_minutes - 1, 0) * 60 * 1000);
 
+        const dueReminders = [
+          {
+            trigger: isWithinMinute(now, openAt),
+            type: "attendance_open",
+            title: "Church Attendance is Open",
+            body: `Attendance for ${eventDisplay} is open. When you arrive at church, open ServeSync and scan the printed church QR.`,
+          },
+          {
+            trigger: isWithinMinute(now, preStartReminder),
+            type: "attendance_five_min_reminder",
+            title: "Attendance Reminder",
+            body: `${eventDisplay} starts at ${eventTimeFormatted}. If you are at church, scan the printed church QR and tap Check In.`,
+          },
+          {
+            trigger: isWithinMinute(now, graceEndingSoon),
+            type: "attendance_grace_final_reminder",
+            title: "Present Grace Period Ending",
+            body: `${eventDisplay} already started. Scan the church QR and tap Check In now; check-ins after the ${policy.attendance_grace_minutes}-minute grace period are recorded as Late.`,
+          },
+        ].filter(reminder => reminder.trigger);
+        if (!dueReminders.length) continue;
+
         for (const assignment of getAccountableAssignments(event)) {
           const { data: existingAttendance } = await supabase
             .from("event_attendance")
@@ -211,30 +233,7 @@ Deno.serve(async (req: Request) => {
 
           if (existingAttendance) continue;
 
-          const reminderDefinitions = [
-            {
-              trigger: isWithinMinute(now, openAt),
-              type: "attendance_open",
-              title: "Church Attendance is Open",
-              body: `Attendance for ${eventDisplay} is open. When you arrive at church, open ServeSync and scan the printed church QR.`,
-            },
-            {
-              trigger: isWithinMinute(now, preStartReminder),
-              type: "attendance_five_min_reminder",
-              title: "Attendance Reminder",
-              body: `${eventDisplay} starts at ${eventTimeFormatted}. If you are at church, scan the printed church QR and tap Check In.`,
-            },
-            {
-              trigger: isWithinMinute(now, graceEndingSoon),
-              type: "attendance_grace_final_reminder",
-              title: "Present Grace Period Ending",
-              body: `${eventDisplay} already started. Scan the church QR and tap Check In now; check-ins after the ${policy.attendance_grace_minutes}-minute grace period are recorded as Late.`,
-            },
-          ];
-
-          for (const reminder of reminderDefinitions) {
-            if (!reminder.trigger) continue;
-
+          for (const reminder of dueReminders) {
             const existing = await supabase
               .from("notifications")
               .select("id")

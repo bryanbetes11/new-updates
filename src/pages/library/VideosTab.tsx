@@ -1,6 +1,7 @@
 import { usePhoneLayout } from '../../hooks/usePhoneLayout';
 import { PhonePicker, PhoneToolbar } from '../../components/PhoneToolbar';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { usesSessionLists } from '../../lib/nativePlatform';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { motion } from 'framer-motion';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -13,7 +14,7 @@ import { Select } from '../../components/Select';
 import { EmptyState } from '../../components/EmptyState';
 import type { Video } from '../../types';
 import { cacheSnapshot, loadSnapshot } from '../../lib/syncedPreferences';
-import { deviceCacheScope, invalidateDeviceSnapshots, readDeviceSnapshot, writeDeviceSnapshot } from '../../lib/deviceCache';
+import { listCacheScope, peekListSnapshot, invalidateDeviceSnapshots, readDeviceSnapshot, writeDeviceSnapshot } from '../../lib/deviceCache';
 import { useNativeCachedImage } from '../../lib/nativeImageCache';
 import { matchVideoSetlist, type VideoSetlist } from '../../lib/videoSetlist';
 import { VideoSetlistSongs } from '../../components/VideoSetlistSongs';
@@ -178,7 +179,7 @@ export function VideosTab() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, organization, offlineMode, isProductionDirector } = useAuth();
-  const cacheScope = deviceCacheScope(user?.id, organization?.id);
+  const cacheScope = listCacheScope(user?.id, organization?.id);
   const listIdentity = JSON.stringify([user?.id ?? null, organization?.id ?? null]);
   const { toast } = useToast();
   const [videos, setVideos] = useState<Video[]>([]);
@@ -282,8 +283,9 @@ export function VideosTab() {
     const scope = cacheScope;
     const isCurrent = () => currentIdentity.current === identity && requestGeneration.current === generation;
     if (reset) {
-      hasVisibleList.current = false;
-      setVideos([]);
+      const saved = peekListSnapshot<Video[]>(scope, VIDEO_SNAPSHOT_KEY);
+      hasVisibleList.current = Boolean(saved);
+      setVideos(saved ?? []);
       setVideosIdentity(identity);
       setViewCounts({});
       setSelectedVideo(null);
@@ -299,7 +301,7 @@ export function VideosTab() {
     setLoadError('');
     if (scope) setCacheStatus(hasVisibleList.current ? 'refreshing' : 'none');
     let networkFinished = false;
-    const savedRead = scope
+    const savedRead = scope && !hasVisibleList.current
       ? readDeviceSnapshot<Video[]>(scope, VIDEO_SNAPSHOT_KEY).then(snapshot => {
           if (!isCurrent() || networkFinished || hasVisibleList.current || !snapshot || !Array.isArray(snapshot.value)) return;
           hasVisibleList.current = true;
@@ -344,6 +346,13 @@ export function VideosTab() {
       }
     } else {
       const baseVideos = (data || []) as Video[];
+      if (usesSessionLists() && !hasVisibleList.current) {
+        // Uploader names and viewer counts can fill in after the videos appear.
+        hasVisibleList.current = true;
+        setVideos(baseVideos);
+        setVideosIdentity(identity);
+        setLoading(false);
+      }
       const uploaderIds = [...new Set(baseVideos.map(video => video.uploaded_by).filter(Boolean))];
       const { data: uploaders } = uploaderIds.length
         ? await supabase.from('profiles').select('id, first_name, last_name').in('id', uploaderIds)
@@ -376,7 +385,7 @@ export function VideosTab() {
     if (isCurrent()) setLoading(false);
   };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     void fetchVideos(true);
     return () => { requestGeneration.current += 1; };
     // The identity captures both account and organization; a new one starts a fresh read.

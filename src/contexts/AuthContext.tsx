@@ -9,14 +9,14 @@ import { createTransientSupabaseClient, supabase } from '../lib/supabase';
 import { readSavedAccounts, removeSavedAccount, upsertSavedAccount, type SavedAccount } from '../lib/savedAccounts';
 import type { Organization, Profile, Role, UserRole } from '../types';
 import { androidPushAvailable, disconnectNativePush } from '../lib/nativePush';
-import { deviceCacheScope, setDeviceCacheScope } from '../lib/deviceCache';
+import { deviceCacheScope, listCacheScope, setDeviceCacheScope } from '../lib/deviceCache';
 import { setNativeImageCacheScope } from '../lib/nativeImageCache';
 import { setWidgetScope } from '../lib/nativeWidgets';
 import { isDefinitelyInvalidSession, isOfflineNetworkError, readOfflineAccount, revokeOfflineAccount, saveOfflineAccount } from '../lib/offlineAccount';
 import { hasPlatformOwnerAccess, loadPlatformOwnerAccess, type PlatformOwnerAccess } from '../lib/platformOwnerAccess';
 
-function activateDeviceCache(scope: string | null) {
-  return Promise.all([setDeviceCacheScope(scope), setNativeImageCacheScope(scope), setWidgetScope(scope)])
+function activateDeviceCache(scope: string | null, lists = scope) {
+  return Promise.all([setDeviceCacheScope(lists), setNativeImageCacheScope(scope), setWidgetScope(scope)])
     .catch(error => { console.warn('[Cache] Device cache unavailable:', error); });
 }
 
@@ -153,7 +153,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Preserve the last signed-in cache during startup until live auth establishes its owner.
     if (loading) return;
     const scope = profile?.id === user?.id ? deviceCacheScope(user?.id, profile?.org_id) : null;
-    void activateDeviceCache(scope);
+    void activateDeviceCache(scope, profile?.id === user?.id ? listCacheScope(user?.id, profile?.org_id) : null);
   }, [loading, user?.id, profile?.id, profile?.org_id]);
 
   const clearUserContext = () => {

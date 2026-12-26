@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { BookOpen, ListChecks, Video } from 'lucide-react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { GlassRefraction } from '../components/GlassRefraction';
+import { usesSessionLists } from '../lib/nativePlatform';
 import { usePhoneLayout } from '../hooks/usePhoneLayout';
 import { SetlistsTab } from './library/SetlistsTab';
 import { VideosTab } from './library/VideosTab';
@@ -97,7 +98,7 @@ export function Library() {
 
         {/* ── Tab Content ──────────────────────────────── */}
         <motion.div
-          key={tab}
+          key={usesSessionLists() && tab !== 'videos' ? 'song-library' : tab}
           id="library-panel"
           role="tabpanel"
           aria-labelledby={`library-tab-${tab}`}
@@ -106,8 +107,7 @@ export function Library() {
           animate={phone ? { opacity: 1 } : { opacity: 1, y: 0, filter: 'blur(0px)' }}
           transition={{ duration: phone ? 0.16 : 0.3, ease: [0.16, 1, 0.3, 1] }}
         >
-          {tab === 'songs' && <SetlistsTab fixedView="songs" />}
-          {tab === 'sets' && <SetlistsTab fixedView="setlists" />}
+          {tab !== 'videos' && <SetlistsTab fixedView={tab === 'songs' ? 'songs' : 'setlists'} />}
           {tab === 'videos' && <VideosTab />}
         </motion.div>
 

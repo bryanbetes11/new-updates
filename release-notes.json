@@ -1,7 +1,8 @@
 {
-  "headline": "A steadier chat view on iPhone.",
+  "headline": "Faster chats, events and library tabs.",
   "highlights": [
-    "Keep the conversation name and back button visible when the keyboard opens.",
-    "Keep the message field above the keyboard in Safari and the installed web app."
+    "Open recent messages while older history loads in the background.",
+    "See upcoming event cards and artwork sooner when switching from Home.",
+    "Switch between Songs and Sets without reloading the same library."
   ]
 }

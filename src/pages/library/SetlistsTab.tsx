@@ -1,6 +1,6 @@
 import { usePhoneLayout } from '../../hooks/usePhoneLayout';
 import { PhonePicker, PhoneSelection, PhoneToolbar } from '../../components/PhoneToolbar';
-import { useCallback, useEffect, useState, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { relativeEventDay } from '../../lib/workflowDates';
 import { format, parseISO } from 'date-fns';
@@ -13,7 +13,8 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
-import { deviceCacheScope, readDeviceSnapshot, writeDeviceSnapshot, invalidateDeviceSnapshots } from '../../lib/deviceCache';
+import { usesSessionLists } from '../../lib/nativePlatform';
+import { peekListSnapshot, readDeviceSnapshot, writeDeviceSnapshot, invalidateDeviceSnapshots } from '../../lib/deviceCache';
 import { useToast } from '../../contexts/ToastContext';
 import { Modal } from '../../components/Modal';
 import { EmptyState } from '../../components/EmptyState';
@@ -39,6 +40,13 @@ interface SetlistWithEvent {
 }
 
 type SongUsage = SongUsageSummary;
+type LibrarySnapshot = {
+  setlists: SetlistWithEvent[];
+  songUsages: SongUsage[];
+  songLeaderMap: Record<string, string>;
+  songLeaderAvatarMap: Record<string, { avatarUrl: string | null; firstName: string; lastName: string }>;
+  songLeaderUserByEvent: Record<string, string>;
+};
 
 interface ImportRow {
   event_date: string;
@@ -173,7 +181,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
   const { user, profile, userRoles, loading: authLoading, offlineMode, isOrgAdmin, isAdmin, isPlatformOwner } = useAuth();
   const canUseGuitarCapo = userRoles.some(role => role.user_id === user?.id && isGuitarRole(role.roles?.name));
   const viewScope = !authLoading && user?.id && profile?.id === user.id && profile.org_id ? JSON.stringify([user.id, profile.org_id]) : null;
-  const cacheScope = viewScope ? deviceCacheScope(user?.id, profile?.org_id) : null;
+  const cacheScope = viewScope;
   const activeScopeRef = useRef(viewScope);
   activeScopeRef.current = viewScope;
   const fetchSequenceRef = useRef(0);
@@ -255,7 +263,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
     if (state?.openModal) window.history.replaceState({}, document.title, location.pathname + location.search);
   }, [isSongsOnly, location.pathname, location.search, location.state]);
 
-  const applyLibrarySnapshot = useCallback((snapshot: { setlists: SetlistWithEvent[]; songUsages: SongUsage[]; songLeaderMap: Record<string, string>; songLeaderAvatarMap: Record<string, { avatarUrl: string | null; firstName: string; lastName: string }>; songLeaderUserByEvent: Record<string, string> }) => {
+  const applyLibrarySnapshot = useCallback((snapshot: LibrarySnapshot) => {
     setSetlists(snapshot.setlists);
     setSongUsages(snapshot.songUsages);
     setSongLeaderMap(snapshot.songLeaderMap);
@@ -272,7 +280,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
     const [setlistRes, songsRes, songLeadersRes] = await Promise.all([
       supabase
         .from('setlists')
-        .select('id, status, event_id, created_by, events(title, event_date, event_type), setlist_songs(id, position, song_id, performed_key, youtube_url, notes, arrangement_chordpro_text, arrangement_section_order, songs(id, title, artist, song_key, youtube_url, lyrics, chordpro_text))')
+        .select('id, status, event_id, created_by, events(title, event_date, event_type), setlist_songs(id, position, song_id, performed_key, youtube_url, songs(id, title, artist, song_key, youtube_url))')
         .eq('status', 'approved')
         .order('created_at', { ascending: false }),
       supabase.from('songs').select('id, title, artist, song_key, created_by, created_at, youtube_url, lyrics, chordpro_text').order('title'),
@@ -332,7 +340,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
     return usages;
   }, [viewScope, cacheScope, applyLibrarySnapshot]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     networkAppliedRef.current = false;
     networkFailedRef.current = false;
     setLoading(true);
@@ -342,7 +350,11 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
     setSongUsages([]);
     if (!viewScope) return;
     let active = true;
-    void readDeviceSnapshot<{ setlists: SetlistWithEvent[]; songUsages: SongUsage[]; songLeaderMap: Record<string, string>; songLeaderAvatarMap: Record<string, { avatarUrl: string | null; firstName: string; lastName: string }>; songLeaderUserByEvent: Record<string, string> }>(cacheScope, 'library:songs-sets').then(snapshot => {
+    const saved = peekListSnapshot<LibrarySnapshot>(cacheScope, 'library:songs-sets');
+    if (saved) {
+      applyLibrarySnapshot(saved);
+      setCacheState(offlineMode ? 'offline' : 'saved');
+    } else void readDeviceSnapshot<LibrarySnapshot>(cacheScope, 'library:songs-sets').then(snapshot => {
       if (!active || networkAppliedRef.current || activeScopeRef.current !== viewScope) return;
       if (!snapshot) {
         if (offlineMode) {
@@ -359,8 +371,15 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
     return () => { active = false; fetchSequenceRef.current += 1; };
   }, [viewScope, cacheScope, fetchData, applyLibrarySnapshot, offlineMode]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!fixedView) return;
+    setSearch('');
+    setSongOptionsId(null);
+    setSelectMode(false);
+    setSelectModeSongs(false);
+    setSelectedSongs(new Set());
+    setSelectedSetlists(new Set());
+    setShowDeleteConfirm(null);
     setShowSongResults(fixedView === 'songs');
   }, [fixedView]);
 
@@ -1740,7 +1759,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
             {/* ── Setlist rows ── */}
             <motion.div
               variants={containerVariants}
-              initial="hidden"
+              initial={usesSessionLists() ? false : "hidden"}
               animate="show"
               className="desktop-sets-list overflow-hidden border-y border-gray-200 dark:border-white/[0.08]"
             >

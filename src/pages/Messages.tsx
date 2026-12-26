@@ -15,9 +15,10 @@ import { formatTime12Hour } from '../lib/timeFormat';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { useConversations, type Conversation } from '../hooks/useConversations';
-import { useMessages, type Message } from '../hooks/useMessages';
+import { createChatOpener, INITIAL_CHAT_SIZE, useMessages, type Message } from '../hooks/useMessages';
 import { ConversationSwipe, type ConversationSwipeProps } from '../components/ConversationSwipe';
 import { isIosDevice } from '../lib/device';
+import { usesSessionLists } from '../lib/nativePlatform';
 import { usePhoneLayout } from '../hooks/usePhoneLayout';
 import { supabase } from '../lib/supabase';
 import { chatMediaReferences, chatMediaUrl, useChatMediaUrls } from '../lib/chatMedia';
@@ -1034,13 +1035,17 @@ function EventConversationAvatar({ eventId, name, className = 'h-10 w-10 rounded
   );
 }
 
-function ConvItem({ conv, selected, myUserId, draft, onSelect, onOptions, swipe }: {
-  conv: Conversation; selected: boolean; myUserId: string; draft: string; onSelect: () => void; onOptions: () => void;
+function ConvItem({ conv, selected, myUserId, draft, onSelect, onPrepare, onOptions, swipe }: {
+  conv: Conversation; selected: boolean; myUserId: string; draft: string; onPrepare?: () => void; onSelect: () => void; onOptions: () => void;
   swipe?: ConversationSwipeProps;
 }) {
+  const prepareTimer = useRef<ReturnType<typeof setTimeout>>();
+  const cancelPrepare = () => clearTimeout(prepareTimer.current);
+  useEffect(() => cancelPrepare, []);
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressTriggered = useRef(false);
   const clearPress = () => {
+    cancelPrepare();
     if (pressTimer.current) clearTimeout(pressTimer.current);
     pressTimer.current = null;
   };
@@ -1071,7 +1076,14 @@ function ConvItem({ conv, selected, myUserId, draft, onSelect, onOptions, swipe 
         }
         onSelect();
       }}
-      onPointerDown={swipe ? undefined : startPress}
+      onPointerDown={event => {
+        if (!swipe) startPress();
+        if (onPrepare && !selected && !swipe?.open && event.isPrimary && event.button === 0) {
+          // Let scrolling and swiping cancel before starting a thread read.
+          prepareTimer.current = setTimeout(onPrepare, 50);
+        }
+      }}
+      onPointerMove={cancelPrepare}
       onPointerUp={clearPress}
       onPointerCancel={clearPress}
       onPointerLeave={clearPress}
@@ -4005,9 +4017,10 @@ function DeleteRequestCard({
 }
 
 function ChatWindow({
-  conv, myUserId, onBack, onConvUpdate, onRequestDelete, onConfirmDelete, onDeleteAsCreator, onRenameGroup, onAddMembers, onUpdateGroupPhoto,
+  conv, opener, myUserId, onBack, onConvUpdate, onRequestDelete, onConfirmDelete, onDeleteAsCreator, onRenameGroup, onAddMembers, onUpdateGroupPhoto,
 }: {
   conv: Conversation;
+  opener?: ReturnType<typeof createChatOpener>;
   myUserId: string;
   onBack: () => void;
   onConvUpdate: () => void;
@@ -4092,10 +4105,20 @@ function ChatWindow({
     messages, loading, loadError, typingUsers, memberReadTimes,
     sendMessage, sendTyping, pinMessage, deleteMessage, toggleReaction,
     retry,
-  } = useMessages(conv.id);
+  } = useMessages(conv.id, opener);
+  // Keep search and pins on the full history, but only mount recent bubbles
+  // until the reader scrolls up. The conversation ID keys this component.
+  const [historyLimit, setHistoryLimit] = useState(() => usesSessionLists() ? INITIAL_CHAT_SIZE : Infinity);
+  const prependAnchor = useRef<{ id: string; top: number } | null>(null);
+  const firstVisible = Math.max(0, messages.length - historyLimit);
+  // The first row gains or loses a date divider as history is prepended.
+  const anchorId = messages[firstVisible + 1]?.id;
+  const visibleMessages = useMemo(() => messages.slice(firstVisible), [messages, firstVisible]);
+  const mediaMessages = showInfo ? messages : visibleMessages;
+  const media = useMemo(() => mediaMessages.flatMap(message => chatMediaReferences(message.content)), [mediaMessages]);
   useChatMediaUrls([
     ...(conv.photo_url ? [conv.photo_url] : []),
-    ...messages.flatMap(message => chatMediaReferences(message.content)),
+    ...media,
   ], myUserId);
   const typingLabel = formatTypingUsers(typingUsers);
 
@@ -4372,7 +4395,8 @@ function ChatWindow({
       else clearActive();
     };
 
-    setActive();
+    // useMessages already marks the conversation active on entry.
+    if (!usesSessionLists()) setActive();
     const interval = window.setInterval(setActive, 25000);
     document.addEventListener('visibilitychange', handleVisibility);
     window.addEventListener('pagehide', clearActive);
@@ -4386,13 +4410,35 @@ function ChatWindow({
     };
   }, [conv.id]);
 
+  useLayoutEffect(() => {
+    const anchor = prependAnchor.current;
+    if (!anchor) return;
+    const restore = () => {
+      const row = messageRefs.current[anchor.id];
+      if (row && scrollRef.current) scrollRef.current.scrollTop += row.getBoundingClientRect().top - anchor.top;
+    };
+    restore();
+    // WebKit can replay the pre-layout scroll offset on the next frame.
+    const frame = requestAnimationFrame(() => {
+      restore();
+      prependAnchor.current = null;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [historyLimit]);
+
   // Track scroll position to decide whether to auto-scroll
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
     atBottomRef.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 60;
     if (!atBottomRef.current) forceStickToLatestRef.current = false;
-  }, []);
+    if (!atBottomRef.current && firstVisible > 0 && el.scrollTop < 320 && !prependAnchor.current) {
+      const row = messageRefs.current[anchorId];
+      if (!row) return;
+      prependAnchor.current = { id: anchorId, top: row.getBoundingClientRect().top };
+      setHistoryLimit(limit => limit + INITIAL_CHAT_SIZE);
+    }
+  }, [firstVisible, anchorId]);
 
   useEffect(() => {
     if (atBottomRef.current) {
@@ -4509,6 +4555,7 @@ function ChatWindow({
   }, [conv.id, onBack, onConfirmDelete]);
 
   const scrollToMessage = useCallback((id: string) => {
+    if (!messageRefs.current[id]) setHistoryLimit(Infinity);
     if (releaseLatestScrollTimerRef.current) {
       window.clearTimeout(releaseLatestScrollTimerRef.current);
       releaseLatestScrollTimerRef.current = null;
@@ -4607,9 +4654,9 @@ function ChatWindow({
   // Keep nearby consecutive messages from one sender visually stacked. Date
   // boundaries and meaningful pauses both start a fresh conversation group.
   const grouped = useMemo(() => {
-    return messages.map((msg, i) => {
-      const prev = messages[i - 1];
-      const next = messages[i + 1];
+    return visibleMessages.map((msg, i) => {
+      const prev = visibleMessages[i - 1];
+      const next = visibleMessages[i + 1];
       const showDateDivider = !prev ||
         new Date(msg.created_at).toDateString() !== new Date(prev.created_at).toDateString();
       const isSystemBoundary = parseContent(msg.content).type === 'delete_request';
@@ -4624,7 +4671,7 @@ function ChatWindow({
         && messagesBelongToSameGroup(msg, next);
       return { msg, isGrouped, joinsNext, showDateDivider };
     });
-  }, [messages]);
+  }, [visibleMessages]);
 
   const latestOwnDeliveryMessageId = useMemo(() => {
     for (let index = messages.length - 1; index >= 0; index -= 1) {
@@ -4799,7 +4846,7 @@ function ChatWindow({
             && new Date(member.last_read_at as string).getTime() >= new Date(msg.created_at).getTime()
           ));
           const showAvatar = !isMe && !joinsNext;
-          const needsReactionClearance = !showDateDivider && (messages[i - 1]?.reactions.length ?? 0) > 0;
+          const needsReactionClearance = !showDateDivider && (visibleMessages[i - 1]?.reactions.length ?? 0) > 0;
           const isActionsOpen = activeMsg === msg.id;
           const isEmojiOpen = emojiMsgId === msg.id;
           const isAwaitingReactionLanding = pendingReactionReveal?.messageId === msg.id;
@@ -5677,7 +5724,7 @@ function useDisableChatEdgeBackSwipe(active: boolean) {
 export function Messages() {
   const { conversationId: paramConvId } = useParams<{ conversationId?: string }>();
   const navigate = useNavigate();
-  const { user, isLeader, isOrgAdmin, isAdmin, isPlatformOwner } = useAuth();
+  const { user, profile, isLeader, isOrgAdmin, isAdmin, isPlatformOwner } = useAuth();
   const { toast } = useToast();
 
   const isDesktop = useIsDesktop();
@@ -5740,6 +5787,13 @@ export function Messages() {
   }, [swipedId]);
   useEffect(() => { setSwipedId(null); }, [selectedConvId, search, enableSwipe]);
 
+  const opener = useMemo(() => usesSessionLists() && user?.id && profile?.org_id
+    ? createChatOpener() : undefined, [user?.id, profile?.org_id]);
+  useEffect(() => () => opener?.clear(), [opener]);
+  useEffect(() => {
+    if (paramConvId && convsLoading) opener?.start(paramConvId);
+  }, [paramConvId, convsLoading, opener]);
+
   const selectedConv = conversations.find(c => c.id === selectedConvId) ?? null;
 
   useLayoutEffect(() => {
@@ -5758,6 +5812,7 @@ export function Messages() {
   }, [conversations, convsLoading, navigate, selectedConvId]);
 
   const selectConversation = (id: string) => {
+    if (id !== selectedConvId) opener?.start(id);
     setSelectedConvId(id);
     navigate(`/messages/${id}`);
   };
@@ -5908,6 +5963,7 @@ export function Messages() {
               selected={c.id === selectedConvId}
               myUserId={myUserId}
               draft={draftRevision >= 0 ? readMessageDraft(myUserId, c.id) : ''}
+              onPrepare={opener ? () => opener.start(c.id) : undefined}
               onSelect={() => selectConversation(c.id)}
               onOptions={() => { setSwipedId(null); setConversationActions(c); }}
               swipe={enableSwipe ? {
@@ -5951,6 +6007,7 @@ export function Messages() {
               >
                 <ChatWindow
                   conv={selectedConv}
+                  opener={opener}
                   myUserId={myUserId}
                   onBack={handleBack}
                   onConvUpdate={refresh}
@@ -5966,6 +6023,7 @@ export function Messages() {
               <div key={selectedConv.id} className="flex flex-col h-full min-h-0">
               <ChatWindow
                 conv={selectedConv}
+                opener={opener}
                 myUserId={myUserId}
                 onBack={handleBack}
                 onConvUpdate={refresh}

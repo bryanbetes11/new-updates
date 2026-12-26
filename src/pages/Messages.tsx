@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence, useReducedMotion, type PanInfo } from 'framer-motion';
 import {
-  ArrowLeft, ChevronLeft, Send, ImageIcon, X, Pin, CornerUpLeft, Camera,
+  Archive, ArrowLeft, ChevronLeft, Send, ImageIcon, X, Pin, CornerUpLeft, Camera,
   MessageCircle, Plus, Search, Trash2, MoreHorizontal, ChevronRight, Check,
   CalendarDays, Music2, Copy, Paperclip, FileText, Download, ExternalLink, UserPlus,
   Calendar, Clock, LogOut, PlayCircle, RefreshCw, Share2, Flag, UserX,
@@ -16,6 +16,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { useConversations, type Conversation } from '../hooks/useConversations';
 import { useMessages, type Message } from '../hooks/useMessages';
+import { ConversationSwipe, type ConversationSwipeProps } from '../components/ConversationSwipe';
+import { usePhoneLayout } from '../hooks/usePhoneLayout';
 import { supabase } from '../lib/supabase';
 import { chatMediaReferences, chatMediaUrl, useChatMediaUrls } from '../lib/chatMedia';
 import { Avatar } from '../components/Avatar';
@@ -1031,8 +1033,9 @@ function EventConversationAvatar({ eventId, name, className = 'h-10 w-10 rounded
   );
 }
 
-function ConvItem({ conv, selected, myUserId, draft, onSelect, onLongPress }: {
-  conv: Conversation; selected: boolean; myUserId: string; draft: string; onSelect: () => void; onLongPress: () => void;
+function ConvItem({ conv, selected, myUserId, draft, onSelect, onOptions, swipe }: {
+  conv: Conversation; selected: boolean; myUserId: string; draft: string; onSelect: () => void; onOptions: () => void;
+  swipe?: ConversationSwipeProps;
 }) {
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressTriggered = useRef(false);
@@ -1045,7 +1048,7 @@ function ConvItem({ conv, selected, myUserId, draft, onSelect, onLongPress }: {
     longPressTriggered.current = false;
     pressTimer.current = setTimeout(() => {
       longPressTriggered.current = true;
-      onLongPress();
+      onOptions();
     }, 520);
   };
   const name = getConvName(conv, myUserId);
@@ -1057,7 +1060,7 @@ function ConvItem({ conv, selected, myUserId, draft, onSelect, onLongPress }: {
   const isMyLast = conv.last_message?.sender_id === myUserId;
   const avatarName = getConversationAvatarName(conv, myUserId);
 
-  return (
+  const row = (
     <button
       type="button"
       onClick={() => {
@@ -1067,14 +1070,14 @@ function ConvItem({ conv, selected, myUserId, draft, onSelect, onLongPress }: {
         }
         onSelect();
       }}
-      onPointerDown={startPress}
+      onPointerDown={swipe ? undefined : startPress}
       onPointerUp={clearPress}
       onPointerCancel={clearPress}
       onPointerLeave={clearPress}
       onContextMenu={(event) => {
         event.preventDefault();
         clearPress();
-        onLongPress();
+        if (!swipe) onOptions();
       }}
       aria-pressed={selected}
       style={{ WebkitTouchCallout: 'none' }}
@@ -1128,6 +1131,9 @@ function ConvItem({ conv, selected, myUserId, draft, onSelect, onLongPress }: {
       )}
     </button>
   );
+  return swipe
+    ? <ConversationSwipe {...swipe} name={listName} options={onOptions}>{row}</ConversationSwipe>
+    : row;
 }
 
 // ─── New Message Modal ───────────────────────────────────────────────────────
@@ -5158,7 +5164,7 @@ function ChatWindow({
                     event.stopPropagation();
                     setSeenDetailsMessageId(msg.id);
                   }}
-                  className={`flex items-center gap-1.5 mt-2 rounded-full transition-[margin,opacity] active:opacity-70 ${isMe ? 'ml-auto mr-1.5 justify-end' : 'ml-8 justify-start'}`}
+                  className={`chat-read-receipt flex items-center gap-1.5 mt-2 rounded-full transition-[margin,opacity] active:opacity-70 ${isMe ? 'ml-auto mr-1.5 justify-end' : 'ml-8 justify-start'}`}
                   aria-label={`Show seen details for ${displaySeers.length} ${displaySeers.length === 1 ? 'person' : 'people'}`}
                 >
                   {displaySeers.map(seer => {
@@ -5532,7 +5538,7 @@ function useMessagesKeyboardInset(active: boolean) {
       const rawKeyboardInset = viewport
         ? Math.max(0, restingViewportHeight - viewport.height - viewport.offsetTop)
         : 0;
-      const isPhoneViewport = window.matchMedia('(max-width: 600px)').matches;
+      const isPhoneViewport = document.documentElement.hasAttribute('data-phone-layout') || window.matchMedia('(max-width: 600px)').matches;
       if (!composerFocused || rawKeyboardInset < 80) {
         restingViewportHeight = Math.max(restingViewportHeight, window.innerHeight, viewport?.height || 0);
       }
@@ -5694,6 +5700,18 @@ export function Messages() {
       return name.includes(search.toLowerCase());
     })
     .sort((a, b) => Number(b.unread_count > 0) - Number(a.unread_count > 0));
+  const [swipedId, setSwipedId] = useState<string | null>(null);
+  const enableSwipe = usePhoneLayout();
+  const ChatArchiveIcon = enableSwipe ? Archive : Pin;
+  useEffect(() => {
+    if (!swipedId) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (!(event.target instanceof Element) || !event.target.closest('[data-conversation-swipe="open"]')) setSwipedId(null);
+    };
+    document.addEventListener('pointerdown', closeOutside, true);
+    return () => document.removeEventListener('pointerdown', closeOutside, true);
+  }, [swipedId]);
+  useEffect(() => { setSwipedId(null); }, [selectedConvId, search, enableSwipe]);
 
   const selectedConv = conversations.find(c => c.id === selectedConvId) ?? null;
 
@@ -5746,10 +5764,10 @@ export function Messages() {
     return true;
   };
 
-  const finishConversationAction = async (action: () => Promise<boolean>, successMessage: string) => {
-    if (!conversationActions || conversationActionBusy) return;
+  const finishConversationAction = async (action: () => Promise<boolean>, successMessage: string, target = conversationActions) => {
+    if (!target || conversationActionBusy) return;
     setConversationActionBusy(true);
-    const affectedId = conversationActions.id;
+    const affectedId = target.id;
     const ok = await action();
     setConversationActionBusy(false);
     if (!ok) return toast('error', 'That chat action could not be completed.');
@@ -5841,7 +5859,7 @@ export function Messages() {
         </div>
 
         {/* Conversations */}
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-white px-2 dark:bg-[#101010] lg:dark:bg-[#111013]" style={{ paddingBottom: 'calc(64px + env(safe-area-inset-bottom) + 1rem)' }}>
+        <div onScroll={swipedId ? () => setSwipedId(null) : undefined} className="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-white px-2 dark:bg-[#101010] lg:dark:bg-[#111013]" style={{ paddingBottom: 'calc(64px + env(safe-area-inset-bottom) + 1rem)' }}>
           {convsLoading && (
             <div className="flex justify-center py-8" role="status" aria-label="Loading conversations">
               <span className="h-5 w-5 border-2 border-emerald-500/30 border-t-emerald-500 rounded-full animate-spin" />
@@ -5864,7 +5882,16 @@ export function Messages() {
               myUserId={myUserId}
               draft={draftRevision >= 0 ? readMessageDraft(myUserId, c.id) : ''}
               onSelect={() => selectConversation(c.id)}
-              onLongPress={() => setConversationActions(c)}
+              onOptions={() => { setSwipedId(null); setConversationActions(c); }}
+              swipe={enableSwipe ? {
+                open: swipedId === c.id,
+                busy: conversationActionBusy,
+                setOpen: expanded => setSwipedId(expanded ? c.id : null),
+                archive: () => {
+                  setSwipedId(null);
+                  void finishConversationAction(() => archiveConversationForMe(c.id), 'Chat archived for you.', c);
+                },
+              } : undefined}
             />
           ))}
         </div>
@@ -5964,16 +5991,18 @@ export function Messages() {
         currentUserId={myUserId}
         canCreateAdminTestChat={isOrgAdmin || isAdmin || isPlatformOwner}
       />
-      <Modal open={Boolean(conversationActions)} onClose={() => !conversationActionBusy && setConversationActions(null)} title="Chat Options" size="sm" mobileView="dialog">
+      <Modal open={Boolean(conversationActions)} onClose={() => !conversationActionBusy && setConversationActions(null)} title="Chat Options" size="sm" mobileView="dialog" dialogClassName="chat-options">
         {conversationActions && (
-          <div className="space-y-2 p-1">
-            <p className="mb-4 truncate text-sm font-semibold text-gray-900 dark:text-white">{getConvName(conversationActions, myUserId)}</p>
-            <button type="button" disabled={conversationActionBusy} onClick={() => finishConversationAction(() => archiveConversationForMe(conversationActions.id), 'Chat archived for you.')} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold hover:bg-gray-100 disabled:opacity-50 dark:hover:bg-white/[0.06]"><Pin className="h-4 w-4 text-emerald-500" /> Archive for Me</button>
+          <div className={enableSwipe ? undefined : 'space-y-2 p-1'}>
+            <p className={enableSwipe ? 'mb-1 truncate px-2 text-sm font-medium text-gray-600 dark:text-[#aeaeb2]' : 'mb-4 truncate text-sm font-semibold text-gray-900 dark:text-white'}>
+              {getConvName(conversationActions, myUserId)}
+            </p>
+            <button type="button" disabled={conversationActionBusy} onClick={() => finishConversationAction(() => archiveConversationForMe(conversationActions.id), 'Chat archived for you.')} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold hover:bg-gray-100 disabled:opacity-50 dark:hover:bg-white/[0.06]"><ChatArchiveIcon className={enableSwipe ? 'text-purple-600 dark:text-purple-400' : 'h-4 w-4 text-emerald-500'} /> Archive for Me</button>
             {conversationActions.type === 'group' && conversationActions.created_by !== myUserId && (
               <button type="button" disabled={conversationActionBusy} onClick={() => finishConversationAction(() => leaveConversation(conversationActions.id), 'You left the chat.')} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold hover:bg-gray-100 disabled:opacity-50 dark:hover:bg-white/[0.06]"><LogOut className="h-4 w-4 text-amber-500" /> Leave Chat</button>
             )}
             {isLeader && (
-              <button type="button" disabled={conversationActionBusy} onClick={() => finishConversationAction(() => archiveConversationForEveryone(conversationActions.id), 'Chat archived for everyone.')} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold hover:bg-gray-100 disabled:opacity-50 dark:hover:bg-white/[0.06]"><Pin className="h-4 w-4 text-amber-500" /> Archive for Everyone</button>
+              <button type="button" disabled={conversationActionBusy} onClick={() => finishConversationAction(() => archiveConversationForEveryone(conversationActions.id), 'Chat archived for everyone.')} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold hover:bg-gray-100 disabled:opacity-50 dark:hover:bg-white/[0.06]"><ChatArchiveIcon className="h-4 w-4 text-amber-500" /> Archive for Everyone</button>
             )}
             {conversationActions.type !== 'event' && conversationActions.created_by === myUserId && (
               <button type="button" disabled={conversationActionBusy} onClick={async () => {

@@ -81,6 +81,8 @@ export const AlertTriangle = symbol(
   'M10 3Q12-.3 14 3L23 19Q24 22 21 22H3Q0 22 1 19Z' + box(10.75, 8, 2.5, 7) + dot(12, 18, 1.35),
 );
 export const MoreHorizontal = symbol('MoreHorizontal', dots);
+export const CircleEllipsis = symbol('CircleEllipsis', dot(12, 12, 11) + [7, 12, 17].map(x => dot(x, 12, 1.5)).join(''));
+export const Archive = symbol('Archive', box(1, 3, 22, 5, 1.6), box(3, 9.5, 18, 12, 2.5) + box(8, 12, 8, 2, 1));
 export const MoreVertical = symbol('MoreVertical', rotate(dots, 90));
 export const GripVertical = symbol(
   'GripVertical',

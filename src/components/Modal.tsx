@@ -402,6 +402,7 @@ export function Modal({
         {!frameless && <GlassRefraction cornerRadius={28} settleMs={410} />}
         {!hideHeader && (
           <div
+            data-modal-header
             className={`relative flex items-center justify-between px-5 border-b border-black/[0.05] dark:border-white/[0.06] shrink-0 ${titleAlign === 'center' ? 'pt-8 pb-5' : isMobileDialog ? 'pt-5 pb-4 sm:pt-7' : 'pt-7 pb-4'} ${isMobilePage ? 'sm:pt-7 sm:pb-4' : ''}`}
             style={isMobilePage ? { paddingTop: 'calc(env(safe-area-inset-top) + 1.25rem)' } : undefined}
           >

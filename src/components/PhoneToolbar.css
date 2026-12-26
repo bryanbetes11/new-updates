@@ -1,0 +1,139 @@
+html[data-phone-layout] [data-mobile-header="true"] { top: var(--phone-search-top, 0px); }
+html[data-phone-layout] :is(.library-switcher[role="tablist"], .phone-timeframe) {
+  --control-slab: #e9e9ee;
+  --control-selected: white;
+  background: var(--control-slab);
+  padding: 3px;
+  border-radius: 15px;
+}
+html[data-phone-layout].dark :is(.library-switcher[role="tablist"], .phone-timeframe) {
+  --control-slab: #1c1c1e;
+  --control-selected: #3a3a3c;
+  --control-muted: #c7c7cc;
+  --control-ink: white;
+}
+html[data-phone-layout] :is(.library-switcher, .phone-timeframe) .library-selection {
+  inset: 3px auto 3px 3px;
+  border-radius: 12px;
+}
+
+.phone-toolbar {
+  --toolbar-muted: #62626b;
+  --toolbar-ink: #161618;
+  --toolbar-field: #eaeaf0;
+  --toolbar-accent: #00775c;
+}
+/* Hidden import inputs precede the toolbar in Songs and Sets. */
+html[data-phone-layout] input[type=file] + .phone-toolbar { margin-top: 0; }
+html[data-phone-layout] .phone-toolbar:has(.phone-tools) + * {
+  margin-top: 6px;
+}
+.dark .phone-toolbar {
+  --toolbar-muted: #a1a1aa;
+  --toolbar-ink: #f5f5f7;
+  --toolbar-field: #1c1c1e;
+  --toolbar-accent: #50d7af;
+}
+.phone-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 13px;
+  min-width: 0;
+  flex: 1;
+  height: 44px;
+  border-radius: 13px;
+  background: var(--toolbar-field);
+  color: var(--toolbar-muted);
+}
+.phone-search input {
+  background: transparent;
+  color: var(--toolbar-ink);
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding-right: 6px;
+  scroll-margin-top: calc(env(safe-area-inset-top) + 70px);
+}
+.phone-search input::placeholder { color: var(--toolbar-muted); }
+.phone-search input:focus { outline: none; }
+.phone-picker:has(select:focus-visible) {
+  outline: 2px solid var(--toolbar-accent);
+  outline-offset: 1px;
+}
+.phone-toolbar .phone-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 13px;
+  padding: 0 14px;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 600;
+  color: white;
+  background: #007b60;
+}
+.phone-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  gap: 12px;
+  margin-top: 4px;
+  padding-inline: 2px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--toolbar-ink);
+}
+.phone-picker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 44px;
+  gap: 5px;
+}
+.phone-count {
+  color: var(--toolbar-muted);
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.phone-tools > button:not([role=switch]) {
+  min-height: 44px;
+  min-width: 44px;
+  color: var(--toolbar-accent);
+}
+.phone-tools > button.phone-delete:not([role=switch]) { color: #e33339; }
+.phone-toolbar button:disabled { opacity: .45; }
+.phone-toolbar button:active:not(:disabled) { opacity: .65; }
+
+html[data-phone-layout] .phone-timeframe {
+  display: flex;
+  position: relative;
+}
+html[data-phone-layout] .phone-timeframe button {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 44px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--control-muted);
+  background: transparent;
+}
+html[data-phone-layout] .phone-timeframe button[aria-pressed="true"] {
+  color: var(--control-ink);
+}
+.phone-timeframe button span {
+  margin-left: 3px;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  opacity: .8;
+}
+html[data-phone-layout] .phone-timeframe + .phone-toolbar { margin-top: 12px; }
+html[data-phone-layout] .events-desktop-content > :has(> .phone-timeframe) { margin-top: 8px; }

@@ -729,11 +729,11 @@ html[data-touch-feedback="apple"] :is(nav, aside) .touch-feedback-strong {
     z-index: 20;
     margin: 1rem -1.25rem -1.25rem;
     padding: 0.875rem 1.25rem calc(0.875rem + env(safe-area-inset-bottom, 0px));
-    background: rgba(255, 255, 255, 0.96);
+    background: var(--modal-actions-bg, rgba(255, 255, 255, 0.96));
     border-top: 1px solid rgba(0, 0, 0, 0.06);
-    box-shadow: 0 -14px 28px -24px rgba(15, 23, 42, 0.55);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
+    box-shadow: var(--modal-actions-shadow, 0 -14px 28px -24px rgba(15, 23, 42, 0.55));
+    backdrop-filter: var(--modal-actions-filter, blur(18px));
+    -webkit-backdrop-filter: var(--modal-actions-filter, blur(18px));
   }
 
   .dark [data-modal-body] > :is(div, form) > :is(
@@ -748,9 +748,9 @@ html[data-touch-feedback="apple"] :is(nav, aside) .touch-feedback-strong {
     .flex.gap-2.pt-1:last-child,
     .flex.gap-2\.5:last-child
   ) {
-    background: rgba(28, 27, 30, 0.96);
+    background: var(--modal-actions-bg, rgba(28, 27, 30, 0.96));
     border-top-color: rgba(255, 255, 255, 0.08);
-    box-shadow: 0 -14px 28px -24px rgba(0, 0, 0, 0.85);
+    box-shadow: var(--modal-actions-shadow, 0 -14px 28px -24px rgba(0, 0, 0, 0.85));
   }
 
   @media (max-width: 639px) {
@@ -938,6 +938,17 @@ html[data-touch-feedback="apple"] :is(nav, aside) .touch-feedback-strong {
     .messages-keyboard-open .mobile-chat-composer::before {
       bottom: -12px;
     }
+  }
+
+  /* The composer is portaled to body, outside the resized chat pane. WebKit
+     keeps fixed elements in the layout viewport. Match the visible bottom,
+     accounting for any keyboard-induced pan or native window resize. */
+  html[data-phone-layout].messages-keyboard-open .mobile-chat-composer {
+    bottom: max(0px, calc(100% - var(--messages-viewport-height, 100%) - var(--messages-viewport-offset-top, 0px))) !important;
+  }
+
+  html[data-phone-layout].messages-keyboard-open .mobile-chat-composer::before {
+    bottom: 0;
   }
 
   @media (min-width: 1024px) and (pointer: coarse) {

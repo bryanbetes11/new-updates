@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { BookOpen, ListChecks, Video } from 'lucide-react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { GlassRefraction } from '../components/GlassRefraction';
+import { usePhoneLayout } from '../hooks/usePhoneLayout';
 import { SetlistsTab } from './library/SetlistsTab';
 import { VideosTab } from './library/VideosTab';
 
@@ -15,6 +16,7 @@ const tabs: { id: Tab; label: string; shortLabel: string; icon: ElementType }[] 
 ];
 
 export function Library() {
+  const phone = usePhoneLayout();
   const reduceMotion = useReducedMotion();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab');
@@ -54,17 +56,17 @@ export function Library() {
 
   return (
     <div className="page-container page-bottom-pad overflow-x-clip">
-      <div className="mx-auto max-w-2xl space-y-5 px-4 pt-3 sm:max-w-3xl sm:px-6 sm:pt-3 lg:max-w-5xl lg:px-8 lg:pt-4 xl:max-w-7xl 2xl:max-w-[1680px]">
+      <div className={`mx-auto max-w-2xl ${phone ? 'space-y-3' : 'space-y-5'} px-4 pt-3 sm:max-w-3xl sm:px-6 sm:pt-3 lg:max-w-5xl lg:px-8 lg:pt-4 xl:max-w-7xl 2xl:max-w-[1680px]`}>
         <h1 className="sr-only">Library</h1>
 
         {/* ── Toolbar ────────────────────────────────── */}
         <div className="library-switcher" role="tablist" aria-label="Library views">
-          <GlassRefraction />
+          {!phone && <GlassRefraction />}
           <motion.span
             className="library-selection"
             aria-hidden="true"
             initial={false}
-            style={{ width: `calc((100% - 10px) / ${tabs.length})` }}
+            style={{ width: `calc((100% - ${phone ? 6 : 10}px) / ${tabs.length})` }}
             animate={{ x: (tabs.findIndex(item => item.id === tab) * 100) + '%' }}
             transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 480, damping: 27, mass: 0.82 }}
           />
@@ -86,8 +88,8 @@ export function Library() {
                 onKeyDown={event => handleTabKeyDown(event, t.id)}
                 className="relative flex min-h-11 items-center justify-center gap-2 px-2 py-2.5 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400"
               >
-                <t.icon className={`h-4 w-4 transition-colors ${active ? 'text-emerald-700 dark:text-emerald-300' : ''}`} />
-                <span className="text-[12px] font-black leading-none">{t.shortLabel}</span>
+                {!phone && <t.icon className={`h-4 w-4 transition-colors ${active ? 'text-emerald-700 dark:text-emerald-300' : ''}`} />}
+                <span className={phone ? 'text-sm font-semibold leading-none' : 'text-[12px] font-black leading-none'}>{t.shortLabel}</span>
               </button>
             );
           })}
@@ -100,9 +102,9 @@ export function Library() {
           role="tabpanel"
           aria-labelledby={`library-tab-${tab}`}
           tabIndex={0}
-          initial={{ opacity: 0, y: 8, filter: 'blur(3px)' }}
-          animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-          transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+          initial={phone ? (reduceMotion ? false : { opacity: 0 }) : { opacity: 0, y: 8, filter: 'blur(3px)' }}
+          animate={phone ? { opacity: 1 } : { opacity: 1, y: 0, filter: 'blur(0px)' }}
+          transition={{ duration: phone ? 0.16 : 0.3, ease: [0.16, 1, 0.3, 1] }}
         >
           {tab === 'songs' && <SetlistsTab fixedView="songs" />}
           {tab === 'sets' && <SetlistsTab fixedView="setlists" />}

@@ -152,3 +152,93 @@ html button[aria-haspopup="dialog"]:is([data-event-launcher], .desktop-home-even
     backdrop-filter: none !important;
   }
 }
+
+/* Keep the floating navigation glassy and content controls flat. */
+html[data-phone-layout] {
+  --control-tint: none;
+  --control-row: none;
+  --control-glint: none;
+  --control-edge: transparent;
+  --control-rim: transparent;
+  --control-shadow: transparent;
+  --control-slab: #e9e9ee;
+  --control-selected: white;
+  --phone-bar-clearance: calc(84px + env(safe-area-inset-bottom, 0px));
+  scroll-padding-bottom: var(--phone-bar-clearance);
+}
+html[data-phone-layout] :is(button,[role="button"],[role="tablist"],input[type="submit"],.library-selection,a[class*="btn-"]):not(:focus-visible, .glass-holder *, .search-controls *) {
+  --control-tint: none;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html[data-phone-layout] :is(button,a,input) { -webkit-tap-highlight-color: transparent; }
+html[data-phone-layout] :is(input:not([type="checkbox"],[type="radio"]), textarea, select) { font-size: 16px; }
+html[data-phone-layout] .dashboard-desktop-overview [aria-label="Dashboard filters"] {
+  padding: 3px;
+  border-radius: 15px;
+  background: var(--control-slab);
+  gap: 3px;
+}
+html[data-phone-layout] .dashboard-desktop-overview [aria-label="Dashboard filters"] button {
+  flex: 1 0 auto;
+  background: transparent;
+  border-radius: 12px;
+  padding-inline: 10px;
+  font-size: 14px;
+  height: 44px;
+  font-weight: 600;
+  color: var(--control-muted);
+}
+html[data-phone-layout] .dashboard-desktop-overview [aria-label="Dashboard filters"] button[aria-pressed="true"] {
+  color: var(--control-ink);
+  background: var(--control-selected);
+}
+html[data-phone-layout] .dashboard-shortcut {
+  border-radius: 16px;
+  border: 0;
+  background-color: white;
+}
+html[data-phone-layout] .dashboard-shortcut > span:last-child { padding-inline: 9px; }
+html[data-phone-layout] .dashboard-shortcut > span:last-child > :first-child { font-size: 13px; line-height: 1.2; }
+html[data-phone-layout] .dashboard-shortcut > span:last-child > :last-child { color: var(--control-muted); font-size: 11px; }
+html[data-phone-layout] [data-mobile-header] button:has(>svg) { min-width: 44px; min-height: 44px; }
+html[data-phone-layout] :is(.wide-shell-spacing,.mobile-layout-padding):not(.event-detail-shell-spacing) {
+  padding-bottom: var(--phone-bar-clearance);
+}
+html[data-phone-layout] .dashboard-desktop-content { padding-bottom: 0; }
+
+/* Keep inline message details flat, including when they open a dialog. */
+html[data-phone-layout] button:is(.chat-read-receipt,[data-reaction-emoji]) {
+  background: transparent;
+  border: 0;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+  -webkit-tap-highlight-color: transparent;
+}
+html[data-phone-layout] :is(.chat-read-receipt .ring-1,[data-message-reaction-bar]) {
+  border: 0;
+  box-shadow: none;
+}
+html[data-phone-layout] .chat-read-receipt > span { font-size: 11px; color: var(--control-muted); }
+html[data-phone-layout] :is(button,a,[role="button"],[tabindex]):focus:not(:focus-visible) {
+  outline: none;
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
+}
+html[data-phone-layout] :is([role="dialog"],[data-modal-sheet],main)[tabindex="-1"]:focus { outline: none; }
+
+/* The swipe wrapper owns the row separator and bottom clearance on phones. */
+html[data-phone-layout] [data-conversation-swipe]:not(:last-child) .conversation-row::after {
+  display: block;
+}
+html[data-phone-layout] [data-conversation-swipe]:last-child { scroll-margin-bottom: var(--phone-bar-clearance); }
+
+html.dark[data-phone-layout] {
+  --control-slab: #1c1c1e;
+  --control-selected: #3a3a3c;
+  --control-muted: #c7c7cc;
+  --control-ink: white;
+}
+html.dark[data-phone-layout] .dashboard-shortcut { background-color: #1c1c1e; }

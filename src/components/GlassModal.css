@@ -47,6 +47,61 @@ html.dark [data-glass-panel], html [data-glass-panel][data-glass-dark] {
     background: linear-gradient(145deg, rgb(52 56 64 / 83%), rgb(23 25 31 / 79%) 64%, rgb(34 37 44 / 85%));
   }
 }
+/* Reserve glass for the phone navigation bar. Keep dialogs opaque
+   during the entire transition, including their scrolling action areas. */
+html[data-phone-layout] [data-glass-panel] {
+  --glass-base: #fff;
+  --glass-shadow: rgb(0 0 0 / 14%);
+  --modal-actions-bg: var(--glass-base);
+  --modal-actions-filter: none;
+  --modal-actions-shadow: none;
+  background: var(--glass-base);
+  border: 0;
+  box-shadow: 0 8px 24px var(--glass-shadow);
+}
+html[data-phone-layout].dark [data-glass-panel],
+html[data-phone-layout] [data-glass-panel][data-glass-dark] {
+  --glass-base: #1c1c1e;
+  --glass-shadow: rgb(0 0 0 / 24%);
+}
+html[data-phone-layout] [data-glass-panel]::before { content: none; }
+html[data-phone-layout] :is([data-glass-panel], [data-modal-footer], .glass-chat-backdrop, [data-glass-host] > .modal-backdrop),
+html[data-phone-layout] [class*="backdrop-blur"]:has(> [data-glass-panel]) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html[data-phone-layout] :is([data-glass-host] > .modal-backdrop, .glass-chat-backdrop) {
+  background: rgb(0 0 0 / 36%);
+}
+html[data-phone-layout].dark :is([data-glass-host] > .modal-backdrop, .glass-chat-backdrop) {
+  background: rgb(0 0 0 / 58%);
+}
+html[data-phone-layout] [data-glass-panel] button:is([aria-label="Close"], [aria-label="Back"], [aria-label="Close new message"]) {
+  min-width: 44px;
+  min-height: 44px;
+}
+html[data-phone-layout] [data-glass-host="dialog"] [data-modal-header] {
+  padding-block: 10px;
+}
+html[data-phone-layout] [data-glass-host="dialog"] [data-modal-header] h2 {
+  font-size: 17px;
+}
+html[data-phone-layout] .chat-options {
+  max-width: 360px;
+  border-radius: 22px;
+}
+html[data-phone-layout] .chat-options [data-modal-body] { padding: 14px 12px 12px; }
+html[data-phone-layout] .chat-options [data-modal-body] button {
+  margin: 0;
+  padding-inline: 8px;
+  font-size: 16px;
+  font-weight: 500;
+}
+html[data-phone-layout] .chat-options [data-modal-body] button svg {
+  width: 20px;
+  height: 20px;
+}
+
 /* Individual transforms preserve a popover's own positioning transform. */
 [data-glass-phase] { transform-origin: center !important; }
 @media (prefers-reduced-motion: no-preference) {

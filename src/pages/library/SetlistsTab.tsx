@@ -1,3 +1,5 @@
+import { usePhoneLayout } from '../../hooks/usePhoneLayout';
+import { PhonePicker, PhoneSelection, PhoneToolbar } from '../../components/PhoneToolbar';
 import { useCallback, useEffect, useState, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { relativeEventDay } from '../../lib/workflowDates';
@@ -6,7 +8,7 @@ import { motion, type Variants } from 'framer-motion';
 import {
   Music, Upload, CheckCircle, AlertTriangle, Calendar, Search,
   ChevronDown, Trash2, Square, CheckSquare, X,
-  Clock, Music2, ArrowUpDown,
+  Clock, Music2, ArrowUpDown, MoreHorizontal,
   ExternalLink, Globe2, ClipboardPaste, Pencil, FileText, Plus,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -193,6 +195,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
   const [importProgress, setImportProgress] = useState({ songsDone: 0, eventsDone: 0, totalSongs: 0, totalEvents: 0 });
   const [songLeaderMap, setSongLeaderMap] = useState<Record<string, string>>({});
   const [songLeaderAvatarMap, setSongLeaderAvatarMap] = useState<Record<string, { avatarUrl: string | null; firstName: string; lastName: string }>>({});
+  const phone = usePhoneLayout();
   const isSongsOnly = fixedView === 'songs';
   const [showSongResults, setShowSongResults] = useState((fixedView || initialView) === 'songs');
   const [selectedSetlists, setSelectedSetlists] = useState<Set<string>>(new Set());
@@ -201,6 +204,8 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<'setlists' | 'songs' | null>(null);
   const [sortKey, setSortKey] = useState<SortKey>('date_desc');
   const [selectMode, setSelectMode] = useState(false);
+  const [songOptionsId, setSongOptionsId] = useState<string | null>(null);
+  const songOptions = songOptionsId ? songUsages.find(song => song.id === songOptionsId) : undefined;
   const [selectModeSongs, setSelectModeSongs] = useState(false);
   const [activeFilter, setActiveFilter] = useState<'all' | 'safe' | 'not_ready' | 'never_used'>('all');
   const [songPage, setSongPage] = useState({ resultKey: '', limit: SONG_PAGE_SIZE });
@@ -1167,6 +1172,12 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
     else setSelectedSongs(new Set(filteredSongs.map(s => s.id)));
   };
 
+  const closeSongDelete = () => {
+    if (deleting) return;
+    setShowDeleteConfirm(null);
+    if (phone && !selectModeSongs) setSelectedSongs(new Set());
+  };
+
   const requestDeleteSong = (songId: string) => {
     setSelectedSongs(new Set([songId]));
     setShowDeleteConfirm('songs');
@@ -1577,116 +1588,154 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
           />
         ) : (
           <>
-            <motion.div
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-              className="flex flex-col gap-2 sm:flex-row sm:items-center"
-            >
-              <div className="relative flex-1">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={e => {
-                    setSearch(e.target.value);
-                    setSelectedSetlists(new Set());
-                  }}
-                  aria-label="Search approved sets"
-                  placeholder={showMySongLeaderSets ? 'Search my sets by song, event, artist…' : 'Search sets by song, leader, event, artist…'}
-                  className="w-full h-12 pl-10 pr-9 rounded-full text-[13px] border border-slate-200 bg-white text-slate-900 placeholder-slate-500 outline-none transition-all focus:border-emerald-500/50 focus:ring-2 focus:ring-emerald-500/30 dark:border-white/[0.08] dark:bg-white/[0.055] dark:text-white dark:placeholder-white/30"
-                />
-                {search && (
-                  <button
-                    onClick={() => {
-                      setSearch('');
-                      setSelectedSetlists(new Set());
-                    }}
-                  className="absolute right-1.5 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-white/[0.06] hover:text-gray-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
-                    aria-label="Clear set search"
-                  >
-                    <X className="h-4 w-4" />
+            {phone ? (
+              <PhoneToolbar
+                placeholder={showMySongLeaderSets ? 'Search my sets' : 'Search sets'}
+                search={search}
+                onSearch={query => { setSearch(query); setSelectedSetlists(new Set()); }}
+                action={selectMode ? (
+                  <button type="button" className="phone-action" onClick={() => { setSelectMode(false); setSelectedSetlists(new Set()); }}>Done</button>
+                ) : (
+                  <button type="button" className="phone-action" aria-label="Import Excel" onClick={() => fileRef.current?.click()} disabled={cacheState !== 'fresh'}>
+                    <Upload className="size-4" /> Import
                   </button>
                 )}
-              </div>
-              {search.trim() && (
-                <span className="text-[11px] font-mono text-gray-400 dark:text-white/30 sm:shrink-0">
-                  {sortedSetlists.length} set{sortedSetlists.length !== 1 ? 's' : ''} found
-                </span>
-              )}
-              <button
-                onClick={() => fileRef.current?.click()}
-                disabled={cacheState !== 'fresh'}
-                className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full border border-gray-200 bg-white px-5 text-[13px] font-black text-gray-800 transition-all hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 active:scale-[0.97] dark:border-white/[0.08] dark:bg-white/[0.095] dark:text-white dark:hover:border-[#1ed760] dark:hover:bg-[#1ed760] dark:hover:text-black"
               >
-                <Upload className="h-4 w-4" />
-                Import Excel
-              </button>
-            </motion.div>
-
-            {/* ── Toolbar ── */}
-            <div className="flex items-center gap-2 flex-wrap">
-              {selectMode ? (
-                <>
-                  <button
-                    onClick={toggleAllSetlists}
-                    className="flex items-center gap-2 text-[12px] font-semibold text-gray-500 dark:text-white/45 hover:text-gray-800 dark:hover:text-white/80 transition-colors py-1"
-                  >
-                    {selectedSetlists.size === sortedSetlists.length && sortedSetlists.length > 0 ? (
-                      <CheckSquare className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                    ) : (
-                      <Square className="h-4 w-4 text-gray-300 dark:text-white/20" />
-                    )}
-                    <span>{selectedSetlists.size > 0 ? `${selectedSetlists.size} selected` : 'Select all'}</span>
-                  </button>
-                  <div className="flex-1" />
-                  {selectedSetlists.size > 0 ? (
-                    <div className="flex items-center gap-2 animate-fade-in">
-                      <button onClick={() => setSelectedSetlists(new Set())} className="text-[11px] font-semibold text-gray-400 dark:text-white/35 hover:text-gray-600 dark:hover:text-white/55 transition-colors">Clear</button>
-                      <button aria-haspopup="dialog"
-                        onClick={() => setShowDeleteConfirm('setlists')}
-                        className="inline-flex items-center gap-1.5 px-3 h-8 rounded-full text-[11px] font-semibold text-white bg-red-600 hover:bg-red-700 transition-colors active:scale-[0.97]"
-                        style={{ boxShadow: '0 3px 10px rgba(220,38,38,0.3)' }}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        Delete ({selectedSetlists.size})
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      onClick={() => { setSelectMode(false); setSelectedSetlists(new Set()); }}
-                      className="text-[11px] font-semibold text-gray-400 dark:text-white/35 hover:text-gray-600 dark:hover:text-white/55 transition-colors"
-                    >
-                      Cancel
-                    </button>
-                  )}
-                </>
-              ) : (
-                <>
-                  <div className="flex-1" />
-                  <button
-                    onClick={() => setSelectMode(true)}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 text-[11px] font-semibold text-gray-600 backdrop-blur-md transition-colors hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 active:scale-[0.97] dark:border-white/[0.07] dark:bg-white/[0.055] dark:text-white/55 dark:hover:border-white/[0.07] dark:hover:bg-white/[0.09] dark:hover:text-white"
-                  >
-                    <CheckSquare className="h-3.5 w-3.5" />
-                    Select
-                  </button>
-                  <div className="inline-flex h-10 items-center gap-1.5 rounded-full border border-gray-200 bg-white pl-3 pr-2 backdrop-blur-md focus-within:ring-2 focus-within:ring-emerald-400/70 dark:border-white/[0.07] dark:bg-white/[0.055]">
-                    <ArrowUpDown className="h-3 w-3 text-gray-400 dark:text-white/35" />
-                    <select
+                {selectMode ? (
+                  <PhoneSelection count={selectedSetlists.size} total={sortedSetlists.length}
+                    toggleAll={toggleAllSetlists} clear={() => setSelectedSetlists(new Set())}
+                    confirmDelete={() => setShowDeleteConfirm('setlists')} />
+                ) : (
+                  <>
+                    <PhonePicker<SortKey>
+                      label="Sort approved sets"
                       value={sortKey}
-                      onChange={e => setSortKey(e.target.value as SortKey)}
-                      aria-label="Sort approved sets"
-                      className="cursor-pointer border-none bg-transparent pr-1 text-[11px] font-semibold text-gray-600 outline-none dark:text-white/60"
-                    >
-                      <option value="date_desc">Newest first</option>
-                      <option value="date_asc">Oldest first</option>
-                      <option value="songs_desc">Most songs</option>
-                    </select>
+                      options={[
+                        { value: 'date_desc', label: 'Newest first' },
+                        { value: 'date_asc', label: 'Oldest first' },
+                        { value: 'songs_desc', label: 'Most songs' },
+                      ]}
+                      count={sortedSetlists.length}
+                      onChange={setSortKey}
+                    />
+                    <button type="button" aria-label="Select sets" onClick={() => setSelectMode(true)}>Select</button>
+                  </>
+                )}
+              </PhoneToolbar>
+            ) : (
+              <>
+                <motion.div
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+                  className="flex flex-col gap-2 sm:flex-row sm:items-center"
+                >
+                  <div className="relative flex-1">
+                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={search}
+                      onChange={e => {
+                        setSearch(e.target.value);
+                        setSelectedSetlists(new Set());
+                      }}
+                      aria-label="Search approved sets"
+                      placeholder={showMySongLeaderSets ? 'Search my sets by song, event, artist…' : 'Search sets by song, leader, event, artist…'}
+                      className="w-full h-12 pl-10 pr-9 rounded-full text-[13px] border border-slate-200 bg-white text-slate-900 placeholder-slate-500 outline-none transition-all focus:border-emerald-500/50 focus:ring-2 focus:ring-emerald-500/30 dark:border-white/[0.08] dark:bg-white/[0.055] dark:text-white dark:placeholder-white/30"
+                    />
+                    {search && (
+                      <button
+                        onClick={() => {
+                          setSearch('');
+                          setSelectedSetlists(new Set());
+                        }}
+                      className="absolute right-1.5 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-white/[0.06] hover:text-gray-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+                        aria-label="Clear set search"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    )}
                   </div>
-                </>
-              )}
-            </div>
+                  {search.trim() && (
+                    <span className="text-[11px] font-mono text-gray-400 dark:text-white/30 sm:shrink-0">
+                      {sortedSetlists.length} set{sortedSetlists.length !== 1 ? 's' : ''} found
+                    </span>
+                  )}
+                  <button
+                    onClick={() => fileRef.current?.click()}
+                    disabled={cacheState !== 'fresh'}
+                    className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full border border-gray-200 bg-white px-5 text-[13px] font-black text-gray-800 transition-all hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 active:scale-[0.97] dark:border-white/[0.08] dark:bg-white/[0.095] dark:text-white dark:hover:border-[#1ed760] dark:hover:bg-[#1ed760] dark:hover:text-black"
+                  >
+                    <Upload className="h-4 w-4" />
+                    Import Excel
+                  </button>
+                </motion.div>
+
+                {/* ── Toolbar ── */}
+                <div className="flex items-center gap-2 flex-wrap">
+                  {selectMode ? (
+                    <>
+                      <button
+                        onClick={toggleAllSetlists}
+                        className="flex items-center gap-2 text-[12px] font-semibold text-gray-500 dark:text-white/45 hover:text-gray-800 dark:hover:text-white/80 transition-colors py-1"
+                      >
+                        {selectedSetlists.size === sortedSetlists.length && sortedSetlists.length > 0 ? (
+                          <CheckSquare className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                        ) : (
+                          <Square className="h-4 w-4 text-gray-300 dark:text-white/20" />
+                        )}
+                        <span>{selectedSetlists.size > 0 ? `${selectedSetlists.size} selected` : 'Select all'}</span>
+                      </button>
+                      <div className="flex-1" />
+                      {selectedSetlists.size > 0 ? (
+                        <div className="flex items-center gap-2 animate-fade-in">
+                          <button onClick={() => setSelectedSetlists(new Set())} className="text-[11px] font-semibold text-gray-400 dark:text-white/35 hover:text-gray-600 dark:hover:text-white/55 transition-colors">Clear</button>
+                          <button aria-haspopup="dialog"
+                            onClick={() => setShowDeleteConfirm('setlists')}
+                            className="inline-flex items-center gap-1.5 px-3 h-8 rounded-full text-[11px] font-semibold text-white bg-red-600 hover:bg-red-700 transition-colors active:scale-[0.97]"
+                            style={{ boxShadow: '0 3px 10px rgba(220,38,38,0.3)' }}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Delete ({selectedSetlists.size})
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => { setSelectMode(false); setSelectedSetlists(new Set()); }}
+                          className="text-[11px] font-semibold text-gray-400 dark:text-white/35 hover:text-gray-600 dark:hover:text-white/55 transition-colors"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <div className="flex-1" />
+                      <button
+                        onClick={() => setSelectMode(true)}
+                        className="inline-flex h-10 items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 text-[11px] font-semibold text-gray-600 backdrop-blur-md transition-colors hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 active:scale-[0.97] dark:border-white/[0.07] dark:bg-white/[0.055] dark:text-white/55 dark:hover:border-white/[0.07] dark:hover:bg-white/[0.09] dark:hover:text-white"
+                      >
+                        <CheckSquare className="h-3.5 w-3.5" />
+                        Select
+                      </button>
+                      <div className="inline-flex h-10 items-center gap-1.5 rounded-full border border-gray-200 bg-white pl-3 pr-2 backdrop-blur-md focus-within:ring-2 focus-within:ring-emerald-400/70 dark:border-white/[0.07] dark:bg-white/[0.055]">
+                        <ArrowUpDown className="h-3 w-3 text-gray-400 dark:text-white/35" />
+                        <select
+                          value={sortKey}
+                          onChange={e => setSortKey(e.target.value as SortKey)}
+                          aria-label="Sort approved sets"
+                          className="cursor-pointer border-none bg-transparent pr-1 text-[11px] font-semibold text-gray-600 outline-none dark:text-white/60"
+                        >
+                          <option value="date_desc">Newest first</option>
+                          <option value="date_asc">Oldest first</option>
+                          <option value="songs_desc">Most songs</option>
+                        </select>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </>
+            )}
 
             {/* ── Setlist rows ── */}
             <motion.div
@@ -2018,139 +2067,185 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
         <input ref={chartFileRef} type="file" accept=".cho,.sbp" multiple className="hidden" onChange={e => handleChartUpload(e.target.files)} />
       )}
 
-      {/* ── Filter pills ── */}
-      <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-        className="flex items-start gap-2 sm:items-center"
-      >
-        <div className="-mb-1 flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Song availability filters">
-          {[
-            { id: 'all' as const, label: 'All', count: songUsages.length },
-            { id: 'safe' as const, label: 'Safe', count: safeCount },
-            { id: 'not_ready' as const, label: 'Not Ready', count: notReadyCount },
-            { id: 'never_used' as const, label: 'Never Used', count: neverUsed },
-          ].map(filter => {
-            const active = activeFilter === filter.id;
-            return <button key={filter.id} type="button" onClick={() => setActiveFilter(prev => (prev === filter.id && filter.id !== 'all' ? 'all' : filter.id))} aria-pressed={active} className={`inline-flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 text-[12px] font-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${active ? 'filter-selected' : 'border border-gray-200 bg-white text-gray-700 hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 dark:border-white/[0.08] dark:bg-white/[0.10] dark:text-white dark:hover:border-white/[0.08] dark:hover:bg-white/[0.16]'}`}>
-              {filter.label}<span className={`rounded-full px-1.5 py-0.5 text-[10px] ${active ? 'bg-black/15' : 'bg-gray-100 text-gray-600 dark:bg-white/[0.10] dark:text-white/[0.68]'}`}>{filter.count}</span>
-            </button>;
-          })}
-          {canManageSongLibrary && duplicateSongGroups.length > 0 && (
-            <button aria-haspopup="dialog" type="button" onClick={openDuplicateReview} className="inline-flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-amber-300/25 bg-amber-400/[0.10] px-4 text-[12px] font-black text-amber-200 transition-colors hover:bg-amber-400/[0.16] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/70">
-              <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" /> Duplicates <span className="rounded-full bg-amber-300/15 px-1.5 py-0.5 text-[10px]">{duplicateSongGroups.length}</span>
+      {phone ? (
+        <PhoneToolbar
+          placeholder="Search title or artist"
+          search={search}
+          onSearch={query => { setSearch(query); setSelectedSongs(new Set()); }}
+          action={selectModeSongs ? (
+            <button type="button" className="phone-action" onClick={() => { setSelectModeSongs(false); setSelectedSongs(new Set()); }}>Done</button>
+          ) : canManageSongLibrary && (
+            <button type="button" className="phone-action" onClick={() => chartFileRef.current?.click()}
+              disabled={chartImportPreparing || chartImportSaving} aria-label={chartImportPreparing ? 'Reading chart files' : 'Import SongBookPro charts'}>
+              <Upload className="size-4" /> Import
             </button>
           )}
-        </div>
-        {canManageSongLibrary && (
-          <button type="button" onClick={() => chartFileRef.current?.click()} disabled={chartImportPreparing || chartImportSaving} aria-label={chartImportPreparing ? 'Reading chart files' : 'Import SongBookPro charts'} title="Import SongBookPro charts" className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-black transition hover:bg-emerald-400 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 disabled:cursor-not-allowed disabled:opacity-60">
-            <Plus className="h-5 w-5" aria-hidden="true" />
-          </button>
-        )}
-      </motion.div>
-
-      {/* ── Active filter chip ── */}
-      {activeFilter !== 'all' && (
-        <div className="flex items-center gap-2 animate-fade-in">
-          <span className="text-[11px] font-mono text-gray-500 dark:text-white/40 tracking-wide">Showing:</span>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveFilter('all');
-              if (!isSongsOnly) setShowSongResults(false);
-            }}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors ${
-              activeFilter === 'safe' ? 'bg-emerald-100 dark:bg-emerald-500/[0.18] text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/25'
-              : activeFilter === 'not_ready' ? 'bg-red-100 dark:bg-red-500/[0.18] text-red-700 dark:text-red-300 border border-red-200 dark:border-red-500/25'
-              : 'bg-gray-100 dark:bg-white/[0.08] text-gray-600 dark:text-white/55 border border-black/[0.06] dark:border-white/[0.07]'
-            }`}
-          >
-            {activeFilter === 'safe' ? 'Safe songs' : activeFilter === 'not_ready' ? 'Not ready' : 'Never used'}
-            <X className="h-3 w-3" />
-          </button>
-          <span className="text-[11px] font-mono text-gray-400 dark:text-white/30">{filteredSongs.length} result{filteredSongs.length !== 1 ? 's' : ''}</span>
-        </div>
-      )}
-
-      {/* ── Search bar ── */}
-      <motion.div
-        initial={{ opacity: 0, y: 6 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, delay: 0.05, ease: [0.16, 1, 0.3, 1] }}
-        className="flex items-center gap-2"
-      >
-        <div className="relative flex-1">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
-          <input
-            type="text"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder="Search songs by title or artist…"
-            aria-label="Search songs"
-            className="h-11 w-full rounded-2xl border border-gray-200 bg-white pl-10 pr-11 text-[13px] text-gray-900 outline-none transition-all placeholder:text-gray-400 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/30 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-white dark:placeholder-white/30 dark:focus:border-emerald-500/50"
-          />
-          {search && (
-            <button type="button" onClick={() => setSearch('')} aria-label="Clear song search" className="absolute right-0.5 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-xl text-gray-400 transition-colors hover:bg-black/[0.04] hover:text-gray-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 dark:hover:bg-white/[0.06] dark:hover:text-gray-300">
-              <X className="h-4 w-4" />
-            </button>
-          )}
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            if (selectModeSongs) {
-              setSelectModeSongs(false);
-              setSelectedSongs(new Set());
-            } else {
-              setSelectModeSongs(true);
-            }
-          }}
-          aria-label={selectModeSongs ? 'Exit selection mode' : 'Select songs'}
-          className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 active:scale-[0.97] ${
-            selectModeSongs
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/[0.12] dark:text-emerald-300'
-              : 'border-black/[0.06] bg-white/70 text-gray-600 hover:bg-white dark:border-white/[0.07] dark:bg-white/[0.04] dark:text-white/55 dark:hover:bg-white/[0.07]'
-          }`}
         >
-          {selectModeSongs ? <X className="h-4 w-4" /> : <CheckSquare className="h-4 w-4" />}
-        </button>
-      </motion.div>
-
-      {/* ── Bulk action bar ── */}
-      {filteredSongs.length > 0 && selectModeSongs && (
-        <div className="flex items-center gap-2">
-          <button
-            onClick={toggleAllSongs}
-            className="flex items-center gap-2 text-[12px] font-semibold text-gray-500 dark:text-white/45 hover:text-gray-800 dark:hover:text-white/80 transition-colors"
-          >
-            {selectedSongs.size === filteredSongs.length && filteredSongs.length > 0
-              ? <CheckSquare className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-              : <Square className="h-4 w-4 text-gray-300 dark:text-white/20" />}
-            <span>{selectedSongs.size > 0 ? `${selectedSongs.size} selected` : 'Select all'}</span>
-          </button>
-          <div className="flex-1" />
-          {selectedSongs.size > 0 ? (
-            <div className="flex items-center gap-2 animate-fade-in">
-              <button onClick={() => setSelectedSongs(new Set())} className="text-[11px] font-semibold text-gray-400 dark:text-white/35 hover:text-gray-600 dark:hover:text-white/55 transition-colors">Clear</button>
-              <button aria-haspopup="dialog"
-                onClick={() => setShowDeleteConfirm('songs')}
-                className="inline-flex items-center gap-1.5 px-3 h-8 rounded-full text-[11px] font-semibold text-white bg-red-600 hover:bg-red-700 transition-colors active:scale-[0.97]"
-                style={{ boxShadow: '0 3px 10px rgba(220,38,38,0.3)' }}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Delete ({selectedSongs.size})
-              </button>
-            </div>
+          {selectModeSongs ? (
+            <PhoneSelection count={selectedSongs.size} total={filteredSongs.length}
+              toggleAll={toggleAllSongs} clear={() => setSelectedSongs(new Set())}
+              confirmDelete={() => setShowDeleteConfirm('songs')} />
           ) : (
-            <button
-              onClick={() => { setSelectModeSongs(false); setSelectedSongs(new Set()); }}
-              className="text-[11px] font-semibold text-gray-400 dark:text-white/35 hover:text-gray-600 dark:hover:text-white/55 transition-colors"
-            >
-              Cancel
-            </button>
+            <>
+              <PhonePicker<typeof activeFilter>
+                label="Song availability filters"
+                value={activeFilter}
+                options={[
+                  { value: 'all', label: 'All songs', count: songUsages.length },
+                  { value: 'safe', label: 'Safe', count: safeCount },
+                  { value: 'not_ready', label: 'Not ready', count: notReadyCount },
+                  { value: 'never_used', label: 'Never used', count: neverUsed },
+                ]}
+                count={filteredSongs.length}
+                onChange={setActiveFilter}
+              />
+              {canManageSongLibrary && duplicateSongGroups.length > 0 && (
+                <button type="button" aria-haspopup="dialog" onClick={openDuplicateReview}
+                  className="ml-auto flex shrink-0 items-center pr-2">
+                  Duplicates ({duplicateSongGroups.length})
+                </button>
+              )}
+              <button type="button" aria-label="Select songs" onClick={() => setSelectModeSongs(true)}>Select</button>
+            </>
           )}
-        </div>
+        </PhoneToolbar>
+      ) : (
+        <>
+          {/* ── Filter pills ── */}
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+            className="flex items-start gap-2 sm:items-center"
+          >
+            <div className="-mb-1 flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Song availability filters">
+              {[
+                { id: 'all' as const, label: 'All', count: songUsages.length },
+                { id: 'safe' as const, label: 'Safe', count: safeCount },
+                { id: 'not_ready' as const, label: 'Not Ready', count: notReadyCount },
+                { id: 'never_used' as const, label: 'Never Used', count: neverUsed },
+              ].map(filter => {
+                const active = activeFilter === filter.id;
+                return <button key={filter.id} type="button" onClick={() => setActiveFilter(prev => (prev === filter.id && filter.id !== 'all' ? 'all' : filter.id))} aria-pressed={active} className={`inline-flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 text-[12px] font-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${active ? 'filter-selected' : 'border border-gray-200 bg-white text-gray-700 hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 dark:border-white/[0.08] dark:bg-white/[0.10] dark:text-white dark:hover:border-white/[0.08] dark:hover:bg-white/[0.16]'}`}>
+                  {filter.label}<span className={`rounded-full px-1.5 py-0.5 text-[10px] ${active ? 'bg-black/15' : 'bg-gray-100 text-gray-600 dark:bg-white/[0.10] dark:text-white/[0.68]'}`}>{filter.count}</span>
+                </button>;
+              })}
+              {canManageSongLibrary && duplicateSongGroups.length > 0 && (
+                <button aria-haspopup="dialog" type="button" onClick={openDuplicateReview} className="inline-flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-amber-300/25 bg-amber-400/[0.10] px-4 text-[12px] font-black text-amber-200 transition-colors hover:bg-amber-400/[0.16] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/70">
+                  <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" /> Duplicates <span className="rounded-full bg-amber-300/15 px-1.5 py-0.5 text-[10px]">{duplicateSongGroups.length}</span>
+                </button>
+              )}
+            </div>
+            {canManageSongLibrary && (
+              <button type="button" onClick={() => chartFileRef.current?.click()} disabled={chartImportPreparing || chartImportSaving} aria-label={chartImportPreparing ? 'Reading chart files' : 'Import SongBookPro charts'} title="Import SongBookPro charts" className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-black transition hover:bg-emerald-400 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 disabled:cursor-not-allowed disabled:opacity-60">
+                <Plus className="h-5 w-5" aria-hidden="true" />
+              </button>
+            )}
+          </motion.div>
+
+          {/* ── Active filter chip ── */}
+          {activeFilter !== 'all' && (
+            <div className="flex items-center gap-2 animate-fade-in">
+              <span className="text-[11px] font-mono text-gray-500 dark:text-white/40 tracking-wide">Showing:</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveFilter('all');
+                  if (!isSongsOnly) setShowSongResults(false);
+                }}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors ${
+                  activeFilter === 'safe' ? 'bg-emerald-100 dark:bg-emerald-500/[0.18] text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/25'
+                  : activeFilter === 'not_ready' ? 'bg-red-100 dark:bg-red-500/[0.18] text-red-700 dark:text-red-300 border border-red-200 dark:border-red-500/25'
+                  : 'bg-gray-100 dark:bg-white/[0.08] text-gray-600 dark:text-white/55 border border-black/[0.06] dark:border-white/[0.07]'
+                }`}
+              >
+                {activeFilter === 'safe' ? 'Safe songs' : activeFilter === 'not_ready' ? 'Not ready' : 'Never used'}
+                <X className="h-3 w-3" />
+              </button>
+              <span className="text-[11px] font-mono text-gray-400 dark:text-white/30">{filteredSongs.length} result{filteredSongs.length !== 1 ? 's' : ''}</span>
+            </div>
+          )}
+
+          {/* ── Search bar ── */}
+          <motion.div
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, delay: 0.05, ease: [0.16, 1, 0.3, 1] }}
+            className="flex items-center gap-2"
+          >
+            <div className="relative flex-1">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
+              <input
+                type="text"
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                placeholder="Search songs by title or artist…"
+                aria-label="Search songs"
+                className="h-11 w-full rounded-2xl border border-gray-200 bg-white pl-10 pr-11 text-[13px] text-gray-900 outline-none transition-all placeholder:text-gray-400 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/30 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-white dark:placeholder-white/30 dark:focus:border-emerald-500/50"
+              />
+              {search && (
+                <button type="button" onClick={() => setSearch('')} aria-label="Clear song search" className="absolute right-0.5 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-xl text-gray-400 transition-colors hover:bg-black/[0.04] hover:text-gray-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 dark:hover:bg-white/[0.06] dark:hover:text-gray-300">
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (selectModeSongs) {
+                  setSelectModeSongs(false);
+                  setSelectedSongs(new Set());
+                } else {
+                  setSelectModeSongs(true);
+                }
+              }}
+              aria-label={selectModeSongs ? 'Exit selection mode' : 'Select songs'}
+              className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 active:scale-[0.97] ${
+                selectModeSongs
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/[0.12] dark:text-emerald-300'
+                  : 'border-black/[0.06] bg-white/70 text-gray-600 hover:bg-white dark:border-white/[0.07] dark:bg-white/[0.04] dark:text-white/55 dark:hover:bg-white/[0.07]'
+              }`}
+            >
+              {selectModeSongs ? <X className="h-4 w-4" /> : <CheckSquare className="h-4 w-4" />}
+            </button>
+          </motion.div>
+
+          {/* ── Bulk action bar ── */}
+          {filteredSongs.length > 0 && selectModeSongs && (
+            <div className="flex items-center gap-2">
+              <button
+                onClick={toggleAllSongs}
+                className="flex items-center gap-2 text-[12px] font-semibold text-gray-500 dark:text-white/45 hover:text-gray-800 dark:hover:text-white/80 transition-colors"
+              >
+                {selectedSongs.size === filteredSongs.length && filteredSongs.length > 0
+                  ? <CheckSquare className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                  : <Square className="h-4 w-4 text-gray-300 dark:text-white/20" />}
+                <span>{selectedSongs.size > 0 ? `${selectedSongs.size} selected` : 'Select all'}</span>
+              </button>
+              <div className="flex-1" />
+              {selectedSongs.size > 0 ? (
+                <div className="flex items-center gap-2 animate-fade-in">
+                  <button onClick={() => setSelectedSongs(new Set())} className="text-[11px] font-semibold text-gray-400 dark:text-white/35 hover:text-gray-600 dark:hover:text-white/55 transition-colors">Clear</button>
+                  <button aria-haspopup="dialog"
+                    onClick={() => setShowDeleteConfirm('songs')}
+                    className="inline-flex items-center gap-1.5 px-3 h-8 rounded-full text-[11px] font-semibold text-white bg-red-600 hover:bg-red-700 transition-colors active:scale-[0.97]"
+                    style={{ boxShadow: '0 3px 10px rgba(220,38,38,0.3)' }}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete ({selectedSongs.size})
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={() => { setSelectModeSongs(false); setSelectedSongs(new Set()); }}
+                  className="text-[11px] font-semibold text-gray-400 dark:text-white/35 hover:text-gray-600 dark:hover:text-white/55 transition-colors"
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
+          )}
+        </>
       )}
 
       {/* ── Song list ── */}
@@ -2223,25 +2318,29 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
                       )}
                     </span>
                   </button>
-                  <div className="flex items-center justify-end gap-2 pt-0.5">
-                    <button aria-haspopup="dialog"
-                      type="button"
-                      onClick={() => openEditLibrarySong(song)}
-                      disabled={cacheState !== 'fresh'}
-                      aria-label={`Edit ${song.title}`}
-                      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-500 transition-colors hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 active:scale-[0.96] dark:border-white/[0.08] dark:bg-white/[0.035] dark:text-white/45 dark:hover:border-emerald-400/40 dark:hover:bg-emerald-500/[0.12] dark:hover:text-emerald-300 sm:h-9 sm:w-9"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
-                    <button aria-haspopup="dialog"
-                      type="button"
-                      onClick={() => requestDeleteSong(song.id)}
-                      disabled={cacheState !== 'fresh'}
-                      aria-label={`Delete ${song.title}`}
-                      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-red-200 bg-red-50 text-red-600 transition-colors hover:border-red-300 hover:bg-red-100 hover:text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400/70 active:scale-[0.96] dark:border-red-500/15 dark:bg-red-500/[0.08] dark:text-red-300 dark:hover:border-red-400/45 dark:hover:bg-red-500/[0.16] dark:hover:text-red-200 sm:h-9 sm:w-9"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                  <div className={phone ? 'flex items-center self-center' : 'flex items-center justify-end gap-2 pt-0.5'}>
+                    {!phone && (
+                      <>
+                        <button aria-haspopup="dialog"
+                          type="button"
+                          onClick={() => openEditLibrarySong(song)}
+                          disabled={cacheState !== 'fresh'}
+                          aria-label={`Edit ${song.title}`}
+                          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-500 transition-colors hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 active:scale-[0.96] dark:border-white/[0.08] dark:bg-white/[0.035] dark:text-white/45 dark:hover:border-emerald-400/40 dark:hover:bg-emerald-500/[0.12] dark:hover:text-emerald-300 sm:h-9 sm:w-9"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button aria-haspopup="dialog"
+                          type="button"
+                          onClick={() => requestDeleteSong(song.id)}
+                          disabled={cacheState !== 'fresh'}
+                          aria-label={`Delete ${song.title}`}
+                          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-red-200 bg-red-50 text-red-600 transition-colors hover:border-red-300 hover:bg-red-100 hover:text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400/70 active:scale-[0.96] dark:border-red-500/15 dark:bg-red-500/[0.08] dark:text-red-300 dark:hover:border-red-400/45 dark:hover:bg-red-500/[0.16] dark:hover:text-red-200 sm:h-9 sm:w-9"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </>
+                    )}
                     {song.days_since === null ? (
                       <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-lg bg-gray-100 dark:bg-white/[0.06] text-gray-500 dark:text-white/45 border border-gray-200 dark:border-white/[0.06]">
                         <CheckCircle className="h-3 w-3" /> New
@@ -2251,6 +2350,13 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
                         {song.is_safe ? <CheckCircle className="h-3 w-3" /> : <AlertTriangle className="h-3 w-3" />}
                         {song.days_since}d
                       </span>
+                    )}
+                    {phone && !selectModeSongs && cacheState === 'fresh' && (
+                      <button type="button" aria-haspopup="dialog" aria-label={`Options for ${song.title}`}
+                        className="grid size-11 place-items-center text-gray-600 dark:text-white/70"
+                        onClick={() => setSongOptionsId(song.id)}>
+                        <MoreHorizontal className="size-5" />
+                      </button>
                     )}
                   </div>
                 </div>
@@ -2785,10 +2891,28 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
         })()}
       </Modal>
 
+      {phone && (
+        <Modal open={Boolean(songOptions)} title={songOptions?.title || 'Song options'}
+          size="sm" mobileView="dialog" onClose={() => setSongOptionsId(null)}>
+          {songOptions && (
+            <div>
+              <button type="button" className="flex min-h-12 w-full items-center gap-3 font-medium" disabled={cacheState !== 'fresh'}
+                onClick={() => { setSongOptionsId(null); openEditLibrarySong(songOptions); }}>
+                <Pencil className="size-5" /> Edit song
+              </button>
+              <button type="button" className="flex min-h-12 w-full items-center gap-3 font-medium text-red-600 dark:text-red-400" disabled={cacheState !== 'fresh'}
+                onClick={() => { setSongOptionsId(null); requestDeleteSong(songOptions.id); }}>
+                <Trash2 className="size-5" /> Delete song
+              </button>
+            </div>
+          )}
+        </Modal>
+      )}
+
       {/* Delete modal */}
       <Modal
         open={showDeleteConfirm !== null}
-        onClose={() => { if (!deleting) setShowDeleteConfirm(null); }}
+        onClose={closeSongDelete}
         title="Delete Songs"
         size="sm"
       >
@@ -2797,7 +2921,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
             Are you sure you want to delete {selectedSongs.size} song{selectedSongs.size > 1 ? 's' : ''}? They will also be removed from all sets. This cannot be undone.
           </p>
           <div className="flex justify-end gap-3">
-            <button onClick={() => setShowDeleteConfirm(null)} disabled={deleting} className="btn-secondary">Cancel</button>
+            <button onClick={closeSongDelete} disabled={deleting} className="btn-secondary">Cancel</button>
             <button onClick={handleDeleteSongs} disabled={deleting} className="flex items-center gap-1.5 px-4 py-2 text-sm font-bold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 rounded-xl transition-colors">
               {deleting ? <><span className="h-4 w-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Deleting...</> : <><Trash2 className="h-4 w-4" /> Delete</>}
             </button>

@@ -1,3 +1,5 @@
+import { usePhoneLayout } from '../../hooks/usePhoneLayout';
+import { PhonePicker, PhoneToolbar } from '../../components/PhoneToolbar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { motion } from 'framer-motion';
@@ -172,6 +174,7 @@ async function fetchYouTubeMetadata(url: string): Promise<YouTubeMetadata> {
 }
 
 export function VideosTab() {
+  const phone = usePhoneLayout();
   const location = useLocation();
   const navigate = useNavigate();
   const { user, organization, offlineMode, isProductionDirector } = useAuth();
@@ -660,6 +663,16 @@ export function VideosTab() {
   });
   const visibleVideos = filtered.slice(0, visibleCount);
 
+  const categoryOptions = [
+    { label: 'All', value: '', count: scopedVideos.length },
+    ...categories
+      .map(category => ({
+        label: category,
+        value: category,
+        count: scopedVideos.filter(video => video.category === category).length,
+      }))
+      .filter(option => option.count || option.value === categoryFilter),
+  ];
   const getYouTubeThumb = (url: string) => {
     const id = getYouTubeId(url);
     return id ? `https://img.youtube.com/vi/${id}/mqdefault.jpg` : '';
@@ -687,87 +700,132 @@ export function VideosTab() {
     );
   }
 
+  const setsSwitch = (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={showSets}
+      aria-label="Show sets"
+      onClick={() => setShowSets(current => !current)}
+      className="group/sets inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl text-[13px] font-medium text-gray-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 dark:text-white/90 max-[374px]:gap-1.5 max-[374px]:text-xs sm:px-2"
+    >
+      <span>Show Sets</span>
+      <span
+        aria-hidden="true"
+        className={`relative h-[31px] w-[51px] shrink-0 rounded-full p-0.5 shadow-[inset_0_1px_2px_rgb(0_0_0/0.1)] motion-safe:transition-colors motion-safe:duration-200 ${showSets ? 'bg-[#34c759] dark:bg-[#30d158]' : 'bg-[#e5e5ea] dark:bg-[#39393d]'}`}
+      >
+        <span
+          className={`block size-[27px] rounded-full bg-white shadow-[0_1px_3px_rgb(0_0_0/0.22),0_2px_5px_rgb(0_0_0/0.12)] motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-[cubic-bezier(0.22,1.35,0.36,1)] motion-safe:group-active/sets:scale-x-[1.13] ${showSets ? 'origin-right translate-x-5' : 'origin-left translate-x-0'}`}
+        />
+      </span>
+    </button>
+  );
+
   return (
     <div className="space-y-4 pb-2">
 
-      <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-        className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
-      >
-        <div className="desktop-video-filters -mx-1 flex min-w-0 gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {[{ label: 'All', value: '', count: scopedVideos.length }, ...categories
-            .filter(cat => scopedVideos.some(v => v.category === cat))
-            .map(cat => ({ label: cat, value: cat, count: scopedVideos.filter(v => v.category === cat).length }))]
-            .map(filter => {
-              const active = categoryFilter === filter.value;
-              return (
-                <button
-                  key={filter.label}
-                  type="button"
-                  onClick={() => setCategoryFilter(active && filter.value ? '' : filter.value)}
-                  aria-pressed={active}
-                  className={`inline-flex h-11 shrink-0 items-center gap-3 rounded-full px-5 text-sm font-black transition-all active:scale-[0.98] ${
-                    active
-                      ? 'filter-selected'
-                      : 'border border-gray-200 bg-white text-gray-700 hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 dark:border-white/[0.08] dark:bg-white/[0.095] dark:text-white/[0.82] dark:hover:border-white/[0.08] dark:hover:bg-white/[0.14] dark:hover:text-white'
-                  }`}
-                >
-                  <span>{filter.label}</span>
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-black ${active ? 'bg-black/15' : 'bg-gray-100 text-gray-600 dark:bg-white/[0.09] dark:text-white/[0.68]'}`}>
-                    {filter.count}
-                  </span>
-                </button>
-              );
-            })}
-        </div>
-        <div className="flex shrink-0 items-center justify-between gap-3 sm:justify-end">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={showSets}
-            aria-label="Show sets"
-            onClick={() => setShowSets(current => !current)}
-            className="inline-flex min-h-11 shrink-0 items-center gap-2.5 rounded-lg px-1 text-xs font-semibold text-gray-600 transition-colors hover:text-emerald-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-500 dark:text-white/65 dark:hover:text-emerald-300 sm:px-2"
-          >
-            <span aria-hidden="true" className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${showSets ? 'bg-emerald-600' : 'bg-gray-300 dark:bg-white/20'}`}>
-              <span className={`absolute left-0 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${showSets ? 'translate-x-[18px]' : 'translate-x-0.5'}`} />
-            </span>
-            Show sets
-          </button>
-          <button aria-haspopup="dialog"
-            onClick={() => setShowCreate(true)}
-            className="glass-action inline-flex h-11 items-center justify-center gap-2 rounded-full bg-white/70 px-5 text-[13px] font-black text-gray-800 hover:bg-emerald-50 hover:text-emerald-800 dark:bg-white/[0.09] dark:text-white dark:hover:bg-white/[0.14]"
-          >
-            <Plus className="h-4 w-4" /> Add Video
-          </button>
-        </div>
-      </motion.div>
-
-      {/* ── Toolbar ───────────────────────────────────── */}
-      <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-        className="flex flex-col gap-2 sm:flex-row"
-      >
-        <div className="relative flex-1">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
-          <input
-            type="text"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder="Search videos or songs…"
-            className="h-12 w-full rounded-full border border-slate-200 bg-white pl-10 pr-9 text-[13px] text-slate-900 outline-none transition-all placeholder:text-slate-500 focus:border-emerald-500/50 focus:ring-2 focus:ring-emerald-500/30 dark:border-white/[0.08] dark:bg-white/[0.055] dark:text-white dark:placeholder-white/30"
-          />
-          {search && (
-            <button onClick={() => setSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors">
-              <X className="h-4 w-4" />
+      {phone ? (
+        <PhoneToolbar
+          placeholder="Search videos or songs"
+          search={search}
+          onSearch={setSearch}
+          action={
+            <button type="button" className="phone-action" aria-label="Add Video" aria-haspopup="dialog" onClick={() => setShowCreate(true)}>
+              <Plus className="size-4" /> Add
             </button>
-          )}
-        </div>
-      </motion.div>
+          }
+        >
+          <PhonePicker
+            label="Video category"
+            value={categoryFilter}
+            options={categoryOptions.map(option => option.value ? option : { ...option, label: 'All videos' })}
+            count={filtered.length}
+            onChange={setCategoryFilter}
+          />
+          {setsSwitch}
+        </PhoneToolbar>
+      ) : (
+        <>
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+            className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="desktop-video-filters -mx-1 flex min-w-0 gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {[{ label: 'All', value: '', count: scopedVideos.length }, ...categories
+                .filter(cat => scopedVideos.some(v => v.category === cat))
+                .map(cat => ({ label: cat, value: cat, count: scopedVideos.filter(v => v.category === cat).length }))]
+                .map(filter => {
+                  const active = categoryFilter === filter.value;
+                  return (
+                    <button
+                      key={filter.label}
+                      type="button"
+                      onClick={() => setCategoryFilter(active && filter.value ? '' : filter.value)}
+                      aria-pressed={active}
+                      className={`inline-flex h-11 shrink-0 items-center gap-3 rounded-full px-5 text-sm font-black transition-all active:scale-[0.98] ${
+                        active
+                          ? 'filter-selected'
+                          : 'border border-gray-200 bg-white text-gray-700 hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 dark:border-white/[0.08] dark:bg-white/[0.095] dark:text-white/[0.82] dark:hover:border-white/[0.08] dark:hover:bg-white/[0.14] dark:hover:text-white'
+                      }`}
+                    >
+                      <span>{filter.label}</span>
+                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-black ${active ? 'bg-black/15' : 'bg-gray-100 text-gray-600 dark:bg-white/[0.09] dark:text-white/[0.68]'}`}>
+                        {filter.count}
+                      </span>
+                    </button>
+                  );
+                })}
+            </div>
+            <div className="flex shrink-0 items-center justify-between gap-3 sm:justify-end">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={showSets}
+                aria-label="Show sets"
+                onClick={() => setShowSets(current => !current)}
+                className="inline-flex min-h-11 shrink-0 items-center gap-2.5 rounded-lg px-1 text-xs font-semibold text-gray-600 transition-colors hover:text-emerald-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-500 dark:text-white/65 dark:hover:text-emerald-300 sm:px-2"
+              >
+                <span aria-hidden="true" className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${showSets ? 'bg-emerald-600' : 'bg-gray-300 dark:bg-white/20'}`}>
+                  <span className={`absolute left-0 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${showSets ? 'translate-x-[18px]' : 'translate-x-0.5'}`} />
+                </span>
+                Show sets
+              </button>
+              <button aria-haspopup="dialog"
+                onClick={() => setShowCreate(true)}
+                className="glass-action inline-flex h-11 items-center justify-center gap-2 rounded-full bg-white/70 px-5 text-[13px] font-black text-gray-800 hover:bg-emerald-50 hover:text-emerald-800 dark:bg-white/[0.09] dark:text-white dark:hover:bg-white/[0.14]"
+              >
+                <Plus className="h-4 w-4" /> Add Video
+              </button>
+            </div>
+          </motion.div>
+
+          {/* ── Toolbar ───────────────────────────────────── */}
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+            className="flex flex-col gap-2 sm:flex-row"
+          >
+            <div className="relative flex-1">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
+              <input
+                type="text"
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                placeholder="Search videos or songs…"
+                className="h-12 w-full rounded-full border border-slate-200 bg-white pl-10 pr-9 text-[13px] text-slate-900 outline-none transition-all placeholder:text-slate-500 focus:border-emerald-500/50 focus:ring-2 focus:ring-emerald-500/30 dark:border-white/[0.08] dark:bg-white/[0.055] dark:text-white dark:placeholder-white/30"
+              />
+              {search && (
+                <button onClick={() => setSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors">
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          </motion.div>
+        </>
+      )}
 
       {loadError && cacheStatus !== 'offline' && (
         <div className="flex items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-400/20 dark:bg-amber-400/[0.08] dark:text-amber-200">

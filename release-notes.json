@@ -1,8 +1,8 @@
 {
-  "headline": "Custom event setlists can reuse songs without waiting 90 days.",
+  "headline": "A cleaner mobile layout for Library, Events, and chats.",
   "highlights": [
-    "Custom events are exempt from the 90-day song reuse rule when building and submitting setlists.",
-    "Song readiness shows Exempt for Custom events while retaining the last approved usage history.",
-    "Sunday Service restrictions and existing Prayer Meeting and Midweek exemptions remain unchanged."
+    "Search, filter, and organize videos, songs, and sets from a consistent toolbar.",
+    "Switch between upcoming and past events with text-only tabs.",
+    "Swipe left on a chat to reveal More and Archive."
   ]
 }

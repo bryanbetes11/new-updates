@@ -1,3 +1,6 @@
+import { Capacitor } from '@capacitor/core';
+import { PhoneToolbar } from '../components/PhoneToolbar';
+import { usePhoneLayout } from '../hooks/usePhoneLayout';
 import { rememberGlassOrigin } from '../hooks/useGlassOrigin';
 import { isSetlistMeaningfullyCreated } from '../lib/setlistPersistence';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -9,7 +12,7 @@ import type { DeclinedAssignmentGroups, DeclinedMember } from '../lib/declinedAs
 import { useLocation, useNavigate } from 'react-router-dom';
 import { format, parseISO, startOfDay, differenceInDays, eachDayOfInterval } from 'date-fns';
 import { formatInTimeZone } from 'date-fns-tz';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Calendar, Plus, Search, Users, Trash2, CalendarOff, AlertCircle, Clock, Timer, X, PartyPopper, Heart, Sparkles, List, CheckCircle } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
@@ -271,6 +274,7 @@ function EventCard({ event, calendarEntries, songLeaderMap, setlistInfoMap, onEv
   event: Event; calendarEntries: CalendarEntry[]; songLeaderMap?: Record<string, string>; setlistInfoMap?: Record<string, SetlistInfo>; onEventClick: (id: string) => void; onLifecycleChange?: (event: Event) => void; isPast?: boolean; inactiveMembers?: { id: string; name: string }[]; artworkClassName?: string; variant?: 'list' | 'featured' | 'directory';
   declinedMembers?: DeclinedMember[]; availabilityState?: AvailabilityState;
 }) {
+  const dimPastEvent = Boolean(isPast) && Capacitor.getPlatform() === 'android';
   const { user, profile, isOrgAdmin, isAdmin, offlineMode, isViewingAsMember, isViewingAsSongLeader } = useAuth();
   const { toast } = useToast();
   const [lifecycleDialogMode, setLifecycleDialogMode] = useState<EventLifecycleDialogMode | null>(null);
@@ -425,7 +429,7 @@ function EventCard({ event, calendarEntries, songLeaderMap, setlistInfoMap, onEv
           triggerLongPress();
         }}
         className={`touch-action-pan-y group relative w-full text-left transition-colors duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22c55e] ${variant === 'featured' ? 'flex h-full flex-col rounded-[1rem] p-1.5' : 'flex min-h-[5.5rem] items-center gap-3 px-0 py-3 focus-visible:ring-inset'} ${lifecycleDialogMode ? 'z-10 bg-[#080d0a]' : variant === 'featured' ? 'bg-white/[0.025] hover:bg-white/[0.06]' : 'bg-transparent hover:bg-white/[0.03]'} ${canManageLifecycle ? 'select-none' : ''}`}
-        style={{ opacity: isPast ? 0.62 : 1 }}
+        style={dimPastEvent ? { opacity: 0.62 } : undefined}
         aria-expanded={lifecycleDialogMode ? true : undefined}
       >
       {variant === 'featured' ? (
@@ -564,7 +568,7 @@ function EventCard({ event, calendarEntries, songLeaderMap, setlistInfoMap, onEv
         )}
         <EventDateChip
           date={event.event_date}
-          dim={!!isPast}
+          dim={dimPastEvent}
           tone={showOverdueStyle ? 'danger' : showDueSoonStyle ? 'warning' : 'default'}
           compact
         />
@@ -1020,6 +1024,17 @@ function EventDesktopCardGroups({ events, calendarEntries, songLeaderMap, setlis
 
 export function Events() {
   const { user, isLeader, isOrgAdmin, roles, profile, loading: authLoading, offlineMode } = useAuth();
+  const phone = usePhoneLayout();
+  const reduceMotion = useReducedMotion();
+  const [widePhone, setWidePhone] = useState(() => phone && window.matchMedia('(min-width: 768px)').matches);
+  useEffect(() => {
+    if (!phone) return;
+    const width = window.matchMedia('(min-width: 768px)');
+    const update = () => setWidePhone(width.matches);
+    update();
+    width.addEventListener('change', update);
+    return () => width.removeEventListener('change', update);
+  }, [phone]);
   const canCreateEvent = isLeader || isOrgAdmin;
   const viewScope = !authLoading && user?.id && profile?.id === user.id && profile.org_id ? JSON.stringify([user.id, profile.org_id]) : null;
   const cacheScope = viewScope ? deviceCacheScope(user?.id, profile?.org_id) : null;
@@ -1484,7 +1499,15 @@ export function Events() {
     const matchSearch = !search || e.title.toLowerCase().includes(search.toLowerCase());
     return matchSearch;
   });
-  const displayEvents = desktopView === 'calendar' ? calendarEvents : filtered;
+  // Preserve the saved desktop preference without applying a hidden calendar
+  // to portrait search results.
+  const showCalendar = desktopView === 'calendar' && (!phone || widePhone);
+  const displayEvents = showCalendar ? calendarEvents : filtered;
+  const phoneViews = [
+    { id: 'upcoming', label: 'Upcoming', count: upcomingEvents.length },
+    { id: 'past', label: 'Past events', count: pastEvents.length },
+    ...(widePhone ? [{ id: 'calendar' as const, label: 'Calendar', count: calendarEvents.length }] : []),
+  ] as const;
 
   if (loading || visibleScope !== viewScope) return <div className="page-container"><EventsSkeleton /></div>;
 
@@ -1499,111 +1522,154 @@ export function Events() {
         ) : undefined} />
 
         {/* ── Toolbar ── */}
-        <motion.div
-          {...fadeUp(0)}
-          className="events-desktop-toolbar relative z-20 flex flex-col gap-3"
-        >
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar max-[410px]:gap-1.5 max-[410px]:[&>button]:px-2 max-[410px]:[&>button]:gap-1" role="group" aria-label="Event timeframe">
-            {(['upcoming', 'past'] as const).map(tab => {
-              const active = activeTab === tab;
-              const count = tab === 'upcoming' ? upcomingEvents.length : pastEvents.length;
-              return (
-                <button
-                  type="button"
-                  key={tab}
-                  onClick={() => setActiveTab(tab)}
-                  aria-pressed={active}
-                  className={`relative z-10 inline-flex h-11 shrink-0 touch-manipulation items-center justify-center gap-2 rounded-full px-4 text-[12px] font-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22c55e] focus-visible:ring-offset-2 focus-visible:ring-offset-[#050505] ${
-                    desktopView === 'calendar' ? 'md:hidden' : ''
-                  } ${
-                    active
-                      ? 'filter-selected'
-                      : 'bg-white/[0.10] text-white hover:bg-white/[0.16]'
-                  }`}
-                >
-                  {tab === 'upcoming' ? 'Upcoming' : 'Past events'}
-                  {count > 0 && (
-                    <span className={`pointer-events-none text-[11px] px-1.5 py-0.5 rounded-md font-black ${
-                      active
-                        ? 'bg-black/15'
-                        : 'bg-white/[0.10] text-white/58'
-                    }`}>{count}</span>
-                  )}
-                </button>
-              );
-            })}
-            <span
-              className={`hidden h-11 shrink-0 items-center justify-center gap-2 rounded-full filter-selected px-4 text-[12px] font-black ${
-                desktopView === 'calendar' ? 'md:inline-flex' : ''
-              }`}
-            >
-              All events
-              <span className="rounded-md bg-black/15 px-1.5 py-0.5 text-[11px] font-black">{calendarEvents.length}</span>
-            </span>
-            {canCreateEvent && (
-              <button aria-haspopup="dialog"
-                onClick={() => openCreateEvent()}
-                className="desktop-create-event inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-white/[0.10] px-4 text-[12px] font-black text-white transition-colors hover:bg-white/[0.16] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22c55e] active:scale-[0.97] lg:hidden"
-              >
-                <Plus className="h-3.5 w-3.5 max-[349px]:h-5 max-[349px]:w-5" /><span className="max-[349px]:sr-only">New Event</span>
-              </button>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative flex-1">
-              <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-500/80 pointer-events-none" />
-              <input
-                type="text"
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                placeholder="Search events..."
-                aria-label="Search events"
-                className="h-11 w-full rounded-[0.7rem] border border-white/[0.08] bg-[#101010] pl-10 pr-10 text-[13px] font-semibold text-white outline-none transition-all placeholder:text-white/32 focus:border-[#22c55e]/50 focus:bg-[#151515] focus:ring-4 focus:ring-emerald-500/10"
+        {phone ? (
+          <div className="space-y-3">
+            <div role="group" aria-label="Event timeframe" className="phone-timeframe">
+              <motion.span
+                aria-hidden="true"
+                className="library-selection"
+                style={{ width: `calc((100% - 6px) / ${phoneViews.length})` }}
+                initial={false}
+                animate={{ x: showCalendar ? '200%' : activeTab === 'upcoming' ? '0%' : '100%' }}
+                transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 480, damping: 27, mass: 0.82 }}
               />
-              {search && (
-                <button onClick={() => setSearch('')} aria-label="Clear event search" className="absolute right-1 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-black/[0.04] hover:text-gray-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22c55e] dark:hover:bg-white/[0.06] dark:hover:text-gray-300">
-                  <X className="h-4 w-4" />
+              {phoneViews.map(view => (
+                <button key={view.id} type="button"
+                  aria-pressed={showCalendar ? view.id === 'calendar' : view.id === activeTab}
+                  onClick={() => {
+                    if (view.id === 'calendar') setDesktopView('calendar');
+                    else {
+                      if (showCalendar) setDesktopView('list');
+                      setActiveTab(view.id);
+                    }
+                  }}>
+                  {view.label} <span>{view.count}</span>
+                </button>
+              ))}
+            </div>
+            <PhoneToolbar
+              placeholder="Search events"
+              search={search}
+              onSearch={setSearch}
+              action={canCreateEvent && (
+                <button type="button" className="phone-action" aria-label="New Event" aria-haspopup="dialog" onClick={() => openCreateEvent()}>
+                  <Plus className="size-4" /> Add
                 </button>
               )}
-            </div>
-            <div className="hidden shrink-0 items-center gap-1 rounded-[0.7rem] bg-white/[0.07] p-1 md:flex">
-              {([
-                { value: 'list' as const, label: 'List', icon: List },
-                { value: 'calendar' as const, label: 'Calendar', icon: Calendar },
-              ]).map(option => {
-                const Icon = option.icon;
-                const active = desktopView === option.value;
+            />
+            {widePhone && approvedLeaveToday > 0 && (
+              <p className="text-xs text-orange-800 dark:text-orange-300">
+                {approvedLeaveToday} team member{approvedLeaveToday === 1 ? '' : 's'} unavailable today.
+              </p>
+            )}
+          </div>
+        ) : (
+          <motion.div
+            {...fadeUp(0)}
+            className="events-desktop-toolbar relative z-20 flex flex-col gap-3"
+          >
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar max-[410px]:gap-1.5 max-[410px]:[&>button]:px-2 max-[410px]:[&>button]:gap-1" role="group" aria-label="Event timeframe">
+              {(['upcoming', 'past'] as const).map(tab => {
+                const active = activeTab === tab;
+                const count = tab === 'upcoming' ? upcomingEvents.length : pastEvents.length;
                 return (
                   <button
-                    key={option.value}
-                  type="button"
-                  onClick={() => setDesktopView(option.value)}
-                  aria-pressed={active}
-                    className={`inline-flex h-9 items-center gap-2 rounded-[0.55rem] px-3 text-[12px] font-black transition-colors ${
+                    type="button"
+                    key={tab}
+                    onClick={() => setActiveTab(tab)}
+                    aria-pressed={active}
+                    className={`relative z-10 inline-flex h-11 shrink-0 touch-manipulation items-center justify-center gap-2 rounded-full px-4 text-[12px] font-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22c55e] focus-visible:ring-offset-2 focus-visible:ring-offset-[#050505] ${
+                      desktopView === 'calendar' ? 'md:hidden' : ''
+                    } ${
                       active
-                        ? 'bg-[#22c55e] text-black'
-                        : 'text-white/58 hover:bg-white/[0.08] hover:text-white'
+                        ? 'filter-selected'
+                        : 'bg-white/[0.10] text-white hover:bg-white/[0.16]'
                     }`}
                   >
-                    <Icon className="h-4 w-4" />
-                    {option.label}
+                    {tab === 'upcoming' ? 'Upcoming' : 'Past events'}
+                    {count > 0 && (
+                      <span className={`pointer-events-none text-[11px] px-1.5 py-0.5 rounded-md font-black ${
+                        active
+                          ? 'bg-black/15'
+                          : 'bg-white/[0.10] text-white/58'
+                      }`}>{count}</span>
+                    )}
                   </button>
                 );
               })}
-            </div>
-          </div>
-          {(upcomingEvents.length === 0 || approvedLeaveToday > 0) && (
-            <div className="hidden rounded-[0.75rem] bg-white/[0.045] px-3 py-2 text-[12px] font-semibold text-white/62 sm:block">
-              {upcomingEvents.length === 0 && <span>No upcoming events are scheduled yet.</span>}
-              {approvedLeaveToday > 0 && (
-                <span className="text-orange-800 dark:text-orange-300">
-                  {approvedLeaveToday} team member{approvedLeaveToday === 1 ? '' : 's'} unavailable today.
-                </span>
+              <span
+                className={`hidden h-11 shrink-0 items-center justify-center gap-2 rounded-full filter-selected px-4 text-[12px] font-black ${
+                  desktopView === 'calendar' ? 'md:inline-flex' : ''
+                }`}
+              >
+                All events
+                <span className="rounded-md bg-black/15 px-1.5 py-0.5 text-[11px] font-black">{calendarEvents.length}</span>
+              </span>
+              {canCreateEvent && (
+                <button aria-haspopup="dialog"
+                  onClick={() => openCreateEvent()}
+                  className="desktop-create-event inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-white/[0.10] px-4 text-[12px] font-black text-white transition-colors hover:bg-white/[0.16] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22c55e] active:scale-[0.97] lg:hidden"
+                >
+                  <Plus className="h-3.5 w-3.5 max-[349px]:h-5 max-[349px]:w-5" /><span className="max-[349px]:sr-only">New Event</span>
+                </button>
               )}
             </div>
-          )}
-        </motion.div>
+
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="relative flex-1">
+                <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-500/80 pointer-events-none" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={e => setSearch(e.target.value)}
+                  placeholder="Search events..."
+                  aria-label="Search events"
+                  className="h-11 w-full rounded-[0.7rem] border border-white/[0.08] bg-[#101010] pl-10 pr-10 text-[13px] font-semibold text-white outline-none transition-all placeholder:text-white/32 focus:border-[#22c55e]/50 focus:bg-[#151515] focus:ring-4 focus:ring-emerald-500/10"
+                />
+                {search && (
+                  <button onClick={() => setSearch('')} aria-label="Clear event search" className="absolute right-1 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-black/[0.04] hover:text-gray-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22c55e] dark:hover:bg-white/[0.06] dark:hover:text-gray-300">
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+              <div className="hidden shrink-0 items-center gap-1 rounded-[0.7rem] bg-white/[0.07] p-1 md:flex">
+                {([
+                  { value: 'list' as const, label: 'List', icon: List },
+                  { value: 'calendar' as const, label: 'Calendar', icon: Calendar },
+                ]).map(option => {
+                  const Icon = option.icon;
+                  const active = desktopView === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                    type="button"
+                    onClick={() => setDesktopView(option.value)}
+                    aria-pressed={active}
+                      className={`inline-flex h-9 items-center gap-2 rounded-[0.55rem] px-3 text-[12px] font-black transition-colors ${
+                        active
+                          ? 'bg-[#22c55e] text-black'
+                          : 'text-white/58 hover:bg-white/[0.08] hover:text-white'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" />
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            {(upcomingEvents.length === 0 || approvedLeaveToday > 0) && (
+              <div className="hidden rounded-[0.75rem] bg-white/[0.045] px-3 py-2 text-[12px] font-semibold text-white/62 sm:block">
+                {upcomingEvents.length === 0 && <span>No upcoming events are scheduled yet.</span>}
+                {approvedLeaveToday > 0 && (
+                  <span className="text-orange-800 dark:text-orange-300">
+                    {approvedLeaveToday} team member{approvedLeaveToday === 1 ? '' : 's'} unavailable today.
+                  </span>
+                )}
+              </div>
+            )}
+          </motion.div>
+        )}
         {/* ── Content ── */}
         <div>
         {inactiveChecksUnavailable && activeTab === 'upcoming' && <p role="status" className="mb-3 text-xs text-amber-700 dark:text-amber-300">Inactive-member assignment checks are unavailable. Reconnect or return to this page to retry.</p>}
@@ -1616,7 +1682,7 @@ export function Events() {
           />
         ) : (
           <>
-            {desktopView === 'calendar' ? (
+            {showCalendar ? (
               <motion.div {...fadeUp(0.1)} className="desktop-event-calendar hidden md:block">
                 <CalendarGrid
                   events={calendarEvents}
@@ -1644,7 +1710,7 @@ export function Events() {
                 />
               </motion.div>
             )}
-            <div className={`touch-action-pan-y ${desktopView === 'calendar' ? 'md:hidden' : 'lg:hidden'}`}>
+            <div className={`touch-action-pan-y ${showCalendar ? 'md:hidden' : 'lg:hidden'}`}>
               <EventList events={filtered} calendarEntries={calendarEntries} songLeaderMap={songLeaderMap} setlistInfoMap={setlistInfoMap} onEventClick={openListedEvent} onLifecycleChange={cacheState === 'fresh' ? handleEventLifecycleChange : undefined} showPast={activeTab === 'past'} inactiveAssignments={inactiveAssignments} declinedAssignments={declinedAssignments} availabilityState={availabilityState} animateItems={false} />
             </div>
           </>

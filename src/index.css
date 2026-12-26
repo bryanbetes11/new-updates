@@ -956,6 +956,11 @@ html[data-touch-feedback="apple"] :is(nav, aside) .touch-feedback-strong {
     bottom: 0;
   }
 
+  /* Continue the chat surface behind the iPhone keyboard's rounded corners. */
+  html[data-phone-layout].messages-keyboard-open .mobile-chat-composer:has(.chat-editable-input)::before {
+    bottom: -36px;
+  }
+
   @media (min-width: 1024px) and (pointer: coarse) {
     .messages-keyboard-open .desktop-sidebar-main {
       bottom: auto !important;

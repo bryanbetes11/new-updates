@@ -1614,6 +1614,7 @@ function InputBar({ conversationId, onSend, replyTo, replyPreview, onCancelReply
     return ok;
   };
   const [uploading, setUploading] = useState(false);
+  const useApplePicker = isIosDevice() && document.documentElement.dataset.ipadLayout !== 'true';
   const [showAttachMenu, setShowAttachMenu] = useState(false);
   const [quickEmoji, setQuickEmoji] = useState(() => localStorage.getItem('msg-quick-action') || '👍');
   const [showQuickPicker, setShowQuickPicker] = useState(false);
@@ -2282,49 +2283,68 @@ function InputBar({ conversationId, onSend, replyTo, replyPreview, onCancelReply
       {failedAttachment && <div role="alert" className="flex items-center justify-between gap-2 px-4 py-2 text-xs text-amber-700 dark:text-amber-300">Message not sent.<button type="button" className="min-h-11 px-2 font-bold underline" disabled={sending} onClick={() => void sendAttachment(failedAttachment)}>Retry</button><button type="button" className="min-h-11 px-2 underline" onClick={() => { setFailedAttachment(null); retryRef.current = null; writeRecovery(pendingKey, null); }}>Discard</button></div>}
       <div className="relative z-[1] flex items-end gap-2 px-3 py-2.5">
         {/* + attach button */}
-        <div className="relative shrink-0">
-          <button
-            type="button"
-            onMouseDown={e => e.preventDefault()}
-            onClick={() => setShowAttachMenu(v => !v)}
-            disabled={uploading || sending || !!failedAttachment}
-            aria-label={showAttachMenu ? 'Close attachment menu' : 'Add an attachment'}
-            aria-expanded={showAttachMenu}
-            className="flex h-10 w-10 items-center justify-center rounded-full text-gray-400 transition-all hover:bg-gray-100 hover:text-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 disabled:opacity-40 dark:text-white/30 dark:hover:bg-white/[0.06] dark:hover:text-emerald-400"
-          >
-            <Plus className="h-5 w-5" />
-          </button>
+        {useApplePicker ? (
+          <label className="relative grid size-11 shrink-0 place-items-center rounded-full text-gray-400 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-emerald-400/70 has-[:disabled]:opacity-50">
+            <Plus aria-hidden="true" className="h-5 w-5" />
+            <input
+              type="file"
+              aria-label="Add an attachment"
+              onPointerDown={event => event.preventDefault()}
+              onMouseDown={event => event.preventDefault()}
+              className="absolute inset-0 h-full w-full opacity-0"
+              disabled={uploading || sending || !!failedAttachment}
+              onChange={event => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = '';
+                if (file) void uploadAttachment(file, file.type.startsWith('image/') ? 'image' : 'file');
+              }}
+            />
+          </label>
+        ) : (
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              onMouseDown={e => e.preventDefault()}
+              onClick={() => setShowAttachMenu(v => !v)}
+              disabled={uploading || sending || !!failedAttachment}
+              aria-label={showAttachMenu ? 'Close attachment menu' : 'Add an attachment'}
+              aria-expanded={showAttachMenu}
+              className="flex h-10 w-10 items-center justify-center rounded-full text-gray-400 transition-all hover:bg-gray-100 hover:text-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 disabled:opacity-40 dark:text-white/30 dark:hover:bg-white/[0.06] dark:hover:text-emerald-400"
+            >
+              <Plus className="h-5 w-5" />
+            </button>
 
-          <AnimatePresence>
-            {showAttachMenu && (
-              <>
-                <motion.div
-                  initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                  className="fixed inset-0 z-40"
-                  onClick={() => setShowAttachMenu(false)}
-                />
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.92, y: 6 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.92, y: 6 }}
-                  transition={{ duration: 0.13 }}
-                  className="absolute bottom-full mb-2 left-0 z-50 bg-white dark:bg-[#1c1c1e] rounded-2xl border border-gray-100 dark:border-white/[0.08] shadow-xl overflow-hidden min-w-[170px]"
-                >
-                  <label className="flex items-center gap-3 px-4 py-3 text-[13px] text-gray-700 dark:text-white/70 hover:bg-gray-50 dark:hover:bg-white/[0.05] transition-colors cursor-pointer">
-                    <ImageIcon className="h-4 w-4 shrink-0" />
-                    Photo / Video
-                    <input ref={fileRef} type="file" accept="image/*,video/*" onChange={handleImage} className="hidden" disabled={uploading || sending || !!failedAttachment} />
-                  </label>
-                  <label className="flex items-center gap-3 px-4 py-3 text-[13px] text-gray-700 dark:text-white/70 hover:bg-gray-50 dark:hover:bg-white/[0.05] transition-colors cursor-pointer border-t border-gray-100 dark:border-white/[0.06]">
-                    <Paperclip className="h-4 w-4 shrink-0" />
-                    File
-                    <input ref={attachRef} type="file" accept="*/*" onChange={handleFile} className="hidden" disabled={uploading || sending || !!failedAttachment} />
-                  </label>
-                </motion.div>
-              </>
-            )}
-          </AnimatePresence>
-        </div>
+            <AnimatePresence>
+              {showAttachMenu && (
+                <>
+                  <motion.div
+                    initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                    className="fixed inset-0 z-40"
+                    onClick={() => setShowAttachMenu(false)}
+                  />
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.92, y: 6 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.92, y: 6 }}
+                    transition={{ duration: 0.13 }}
+                    className="absolute bottom-full mb-2 left-0 z-50 bg-white dark:bg-[#1c1c1e] rounded-2xl border border-gray-100 dark:border-white/[0.08] shadow-xl overflow-hidden min-w-[170px]"
+                  >
+                    <label className="flex items-center gap-3 px-4 py-3 text-[13px] text-gray-700 dark:text-white/70 hover:bg-gray-50 dark:hover:bg-white/[0.05] transition-colors cursor-pointer">
+                      <ImageIcon className="h-4 w-4 shrink-0" />
+                      Photo / Video
+                      <input ref={fileRef} type="file" accept="image/*,video/*" onChange={handleImage} className="hidden" disabled={uploading || sending || !!failedAttachment} />
+                    </label>
+                    <label className="flex items-center gap-3 px-4 py-3 text-[13px] text-gray-700 dark:text-white/70 hover:bg-gray-50 dark:hover:bg-white/[0.05] transition-colors cursor-pointer border-t border-gray-100 dark:border-white/[0.06]">
+                      <Paperclip className="h-4 w-4 shrink-0" />
+                      File
+                      <input ref={attachRef} type="file" accept="*/*" onChange={handleFile} className="hidden" disabled={uploading || sending || !!failedAttachment} />
+                    </label>
+                  </motion.div>
+                </>
+              )}
+            </AnimatePresence>
+          </div>
+        )}
         <div className="flex-1 min-h-[36px] max-h-[140px] flex items-end rounded-2xl bg-gray-100 dark:bg-white/[0.06] border border-gray-200/80 dark:border-white/[0.06] overflow-hidden">
           {useEditableComposer ? (
             <div className="relative flex-1 self-stretch">

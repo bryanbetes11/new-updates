@@ -2334,7 +2334,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
                   }`}
                 >
                   {selectModeSongs && (
-                    <button onClick={() => toggleSong(song.id)} aria-label={`${selectedSongs.has(song.id) ? 'Deselect' : 'Select'} ${song.title}`} className="mt-1 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 sm:mt-1.5">
+                    <button onClick={() => toggleSong(song.id)} aria-label={`${selectedSongs.has(song.id) ? 'Deselect' : 'Select'} ${song.title}`} className="song-checkbox mt-1 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 sm:mt-1.5">
                       {selectedSongs.has(song.id)
                         ? <CheckSquare className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
                         : <Square className="h-4 w-4 text-gray-300 dark:text-white/20 hover:text-gray-400 dark:hover:text-white/35 transition-colors" />}
@@ -2345,36 +2345,38 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
                     type="button"
                     onClick={e => selectModeSongs ? toggleSong(song.id) : openSongViewer(song, 'lyrics', e.currentTarget)}
                     aria-label={selectModeSongs ? `${selectedSongs.has(song.id) ? 'Deselect' : 'Select'} ${song.title}` : `Open lyrics and chord chart for ${song.title}`}
-                    className="group/song flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+                    title={desktop ? [song.title, song.artist].filter(Boolean).join(' · ') : undefined}
+                    className="song-open group/song flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
                   >
                     <SongArtwork
                       song={song}
                       youtubeUrl={song.youtube_url}
-                      className="h-14 w-14 rounded-[0.35rem] transition-transform group-hover/song:scale-[1.03]"
+                      className="song-cover h-14 w-14 rounded-[0.35rem] transition-transform group-hover/song:scale-[1.03]"
                     />
-                    <span className="min-w-0 flex-1">
-                      <span className="flex flex-wrap items-center gap-1.5">
+                    <span className="song-copy min-w-0 flex-1">
+                      <span className="song-heading flex flex-wrap items-center gap-1.5">
                         <span className="truncate text-[13px] font-semibold text-gray-900 transition-colors group-hover/song:text-emerald-600 dark:text-white dark:group-hover/song:text-emerald-300" style={{ letterSpacing: '-0.01em' }}>{song.title}</span>
                         {song.song_key && (
                           <span className="rounded-md bg-gray-100 px-1.5 py-0.5 text-[9px] font-black text-gray-500 dark:bg-white/[0.06] dark:text-white/45">{song.song_key}</span>
                         )}
                         {!selectModeSongs && <FileText className="h-3.5 w-3.5 text-emerald-500 opacity-70 transition-opacity group-hover/song:opacity-100" aria-hidden="true" />}
                       </span>
-                      {song.artist && <span className="mt-0.5 block truncate text-[11px] text-gray-400 dark:text-white/40">{song.artist}</span>}
-                      <span className="mt-0.5 block text-[10px] font-mono tracking-wide text-gray-400 dark:text-white/35 sm:hidden">
+                      {song.artist && <span className="song-artist mt-0.5 block truncate text-[11px] text-gray-400 dark:text-white/40">{song.artist}</span>}
+                      <span className="song-compact-date mt-0.5 block text-[10px] font-mono tracking-wide text-gray-400 dark:text-white/35 sm:hidden">
                         {song.last_used_date ? format(parseISO(song.last_used_date), 'MMM d, yyyy') : 'Never used'}
                       </span>
                       {latestUsage && (
                         <span
-                          className="mt-0.5 block truncate text-[10px] font-medium text-red-500/80 dark:text-red-300/70"
+                          className="song-usage mt-0.5 block truncate text-[10px] font-medium text-red-500/80 dark:text-red-300/70"
                           title={`Used in ${latestUsage.event_title} · ${format(parseISO(latestUsage.event_date), 'MMM d, yyyy')}${latestUsage.event_type ? ` · ${latestUsage.event_type}` : ''}`}
                         >
                           <span className="font-bold">Used in {latestUsage.event_title}</span>
-                          <span> · {format(parseISO(latestUsage.event_date), 'MMM d')}{latestUsage.event_type ? ` · ${latestUsage.event_type}` : ''}</span>
+                          <span className="song-usage-date"> · {format(parseISO(latestUsage.event_date), 'MMM d')}</span>
+                          {latestUsage.event_type && <span> · {latestUsage.event_type}</span>}
                         </span>
                       )}
                     </span>
-                    <span className="hidden items-center gap-1 whitespace-nowrap pt-1.5 text-center font-mono text-[11px] tracking-wide text-gray-400 dark:text-white/40 sm:flex">
+                    <span className="song-date hidden items-center gap-1 whitespace-nowrap pt-1.5 text-center font-mono text-[11px] tracking-wide text-gray-400 dark:text-white/40 sm:flex">
                       {song.last_used_date ? (
                         <><Clock className="h-3 w-3" />{format(parseISO(song.last_used_date), 'MMM d, yyyy')}</>
                       ) : (
@@ -2382,7 +2384,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
                       )}
                     </span>
                   </button>
-                  <div className={phone ? 'flex items-center self-center' : 'flex items-center justify-end gap-2 pt-0.5'}>
+                  <div className={phone ? 'flex items-center self-center' : 'song-actions flex items-center justify-end gap-2 pt-0.5'}>
                     {!phone && (
                       <>
                         <button aria-haspopup="dialog"

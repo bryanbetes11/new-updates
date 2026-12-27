@@ -1,8 +1,7 @@
 {
-  "headline": "A new desktop layout for ServeSync.",
+  "headline": "A more compact Songs list on desktop.",
   "highlights": [
-    "Open events and announcements on their own pages, then return to your place in the list.",
-    "Read lyrics and chord charts alongside your song list.",
-    "Move between pages with less animation and clearer spacing."
+    "Scan dates, status badges and song actions in aligned columns.",
+    "Keep more songs in view while reading lyrics or chord charts."
   ]
 }

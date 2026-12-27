@@ -687,6 +687,46 @@
   .desktop-workspace .desktop-songs-list span:is(.text-gray-300, .text-gray-400),
   .desktop-workspace .desktop-library-page input::placeholder { color: var(--workspace-muted); }
   .desktop-workspace .desktop-songs-list span:is(.text-gray-300, .text-gray-400) { font-size: 12px; }
+  /* Keep song controls on one baseline, even alongside the chart reader. */
+  html[data-desktop-layout] .desktop-songs-list > div {
+    align-items: center; flex-wrap: nowrap; padding-block: 7px;
+  }
+  .desktop-songs-list .song-open { gap: 10px; min-height: 36px; }
+  .desktop-songs-list .song-cover { width: 36px; height: 36px; }
+  .desktop-songs-list .song-checkbox { margin: 0; width: 32px; height: 36px; }
+  .desktop-songs-list .song-heading { flex-wrap: nowrap; gap: 5px; line-height: 18px; }
+  .desktop-songs-list .song-heading > :not(:first-child) { flex: none; }
+  .desktop-songs-list .song-heading > span:not(:first-child) { line-height: 13px; }
+  .desktop-songs-list .song-artist { margin: 0; line-height: 16px; }
+  .desktop-songs-list .song-date { padding: 0; font-family: inherit; letter-spacing: normal; font-variant-numeric: tabular-nums; }
+  .desktop-songs-list .song-actions { padding: 0; gap: 6px; }
+  .desktop-songs-list .song-actions > span { order: -1; justify-content: center; min-width: 58px; font-variant-numeric: tabular-nums; }
+  .desktop-songs-list .song-actions button { width: 32px; height: 32px; }
+  .desktop-songs-list .song-usage-date { display: none; }
+  .desktop-songs-list .song-copy:where(:has(.song-usage)) {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .8fr); column-gap: 12px;
+  }
+  .desktop-songs-list .song-usage {
+    grid-column: 2; grid-row: 1 / 3; align-self: center; margin: 0;
+    text-align: right; font-size: 11px;
+  }
+  .desktop-workspace .desktop-reading-layout .desktop-songs-list > div { padding-inline: 10px; gap: 6px; }
+  .desktop-reading-layout .song-open { gap: 8px; }
+  .desktop-reading-layout .song-checkbox + .song-open .song-cover,
+  .desktop-reading-layout .song-heading > svg { display: none; }
+  .desktop-reading-layout .song-date { display: none; }
+  .desktop-reading-layout .song-actions { gap: 3px; }
+  .desktop-reading-layout .song-actions > span { min-width: 48px; padding-inline: 4px; }
+  .desktop-reading-layout .song-copy {
+    display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px;
+  }
+  .desktop-reading-layout .song-heading { width: 100%; }
+  .desktop-reading-layout .song-artist { flex: 1; }
+  .desktop-reading-layout .song-copy .song-compact-date {
+    display: block; margin: 0; font-family: inherit; font-size: 11px; line-height: 16px; letter-spacing: normal;
+  }
+  .desktop-reading-layout .song-usage { width: 100%; line-height: 15px; text-align: left; }
+
   .desktop-workspace .desktop-library-page .desktop-video-card { border-radius: 14px !important; }
   .desktop-workspace .desktop-library-page .desktop-video-card img { transform: none !important; }
   .desktop-workspace .desktop-library-page .desktop-video-overlay { display: none; }
@@ -929,10 +969,7 @@
   }
   .desktop-song-reader .song-lyrics-empty { min-height: 0; padding: 0; }
   .desktop-song-reader h2 { white-space: normal; overflow-wrap: anywhere; font-size: 20px; }
-  .desktop-workspace .desktop-reading-layout .desktop-songs-list > div { padding-inline: 12px; gap: 8px; }
   .desktop-workspace .desktop-reading-layout .desktop-songs-list > div:has([aria-current="true"]) { background: var(--workspace-selected); }
-  .desktop-reading-layout .desktop-songs-list button > span.font-mono { display: none; }
-  .desktop-reading-layout .desktop-songs-list button > span > span.font-mono { display: block; }
 
   /* Event detail takes the project's quiet header and data-tab treatment. */
   .desktop-workspace .event-detail-theme > div:nth-of-type(2) { max-width: 1500px; }
@@ -992,9 +1029,6 @@
 
 @media (min-width: 1024px) and (max-width: 1199px) {
   .desktop-workspace .desktop-reading-layout { grid-template-columns: minmax(0,1fr) minmax(0,1.05fr); gap: 12px; }
-  .desktop-workspace .desktop-reading-layout .desktop-songs-list > div { align-items: center; }
-  .desktop-workspace .desktop-reading-layout .desktop-songs-list > div > button { flex-basis: 100%; }
-  .desktop-workspace .desktop-reading-layout .desktop-songs-list > div > div:last-child { margin-left: auto; }
   .desktop-workspace .desktop-org-name, .desktop-workspace .desktop-page-heading > svg { display: none; }
   .desktop-workspace .desktop-home { --dashboard-grid: minmax(0, 1fr) 280px; }
   .desktop-shortcuts strong { font-size: 12px; }

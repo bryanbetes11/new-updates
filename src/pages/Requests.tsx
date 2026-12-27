@@ -1,5 +1,8 @@
 import { isDesktopLayout } from '../hooks/usePhoneLayout';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { isPastLeave, leaveTypesFilter } from '../lib/leaveQueue';
+import { churchToday } from '../lib/workflowDates';
+import { dispatchBadgeCountsRefresh } from '../lib/realtimeSignals';
 import { format, parseISO } from 'date-fns';
 import { motion } from 'framer-motion';
 import { Check, X, Shield, MessageSquare, RefreshCw, ClipboardCheck, CalendarDays, AlertTriangle } from 'lucide-react';
@@ -24,6 +27,8 @@ interface UnavailabilityRequest {
   is_recurring: boolean;
   recurrence_type: string | null;
   approval_notes: string | null;
+  reviewed_at: string | null;
+  reviewer?: Pick<Profile, 'first_name' | 'last_name'> | null;
   leave_type: string | null;
   start_date: string | null;
   end_date: string | null;
@@ -265,10 +270,88 @@ function EventScheduleDuringLeave({
   );
 }
 
+const historyPageSize = 25;
+type QueueView = 'pending' | 'past' | 'history';
+const outcomes: Record<string, string> = {
+  approved: 'Approved',
+  rejected: 'Denied',
+  resolved_in_person: 'Resolved in person',
+};
+
+function LeaveHistory({ revision }: { revision: number }) {
+  const [page, setPage] = useState(0);
+  const [rows, setRows] = useState<UnavailabilityRequest[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const offset = page * historyPageSize;
+    setFailed(false);
+    setRows(null);
+    void supabase.from('user_availability')
+      .select('id, status, reason, leave_type, unavailable_date, start_date, end_date, reviewed_at, profiles!user_availability_user_id_fkey(first_name,last_name), reviewer:profiles!user_availability_approved_by_fkey(first_name,last_name)')
+      .or(leaveTypesFilter)
+      .in('status', ['approved', 'rejected', 'resolved_in_person'])
+      .order('reviewed_at', { ascending: false, nullsFirst: false })
+      .order('id')
+      .range(offset, offset + historyPageSize)
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) setFailed(true);
+        else setRows((data || []) as unknown as UnavailabilityRequest[]);
+      });
+    return () => { active = false; };
+  }, [page, revision]);
+
+  if (failed) return <p role="alert">Could not load history. Refresh the queue to try again.</p>;
+  if (!rows) return <p role="status" className="text-sm">Loading history…</p>;
+  return <section aria-label="Leave history" className="space-y-3">
+    {!rows.length && <p className="py-6 text-center text-sm">No reviewed requests yet.</p>}
+    <div className="divide-y divide-gray-200 overflow-hidden rounded-2xl bg-white dark:divide-white/10 dark:bg-white/[0.055]">
+      {rows.slice(0, historyPageSize).map(row => (
+        <article key={row.id} className="grid items-center gap-2 px-4 py-4 sm:px-5 lg:grid-cols-[minmax(0,1fr)_170px_minmax(0,0.75fr)] lg:gap-5">
+          <div className="min-w-0">
+            <h3 className="text-sm font-bold">{row.profiles?.first_name || 'Member'} {row.profiles?.last_name}</h3>
+            <p className="mt-1 text-sm text-gray-600 dark:text-white/70">{formatLeaveDate(row)}</p>
+            {row.reason && <details className="mt-1 text-xs text-gray-600 dark:text-white/65">
+              <summary className="cursor-pointer py-1 font-semibold">Reason</summary>
+              <p className="break-words py-1 leading-5">{row.reason}</p>
+            </details>}
+          </div>
+          <span className={`w-fit rounded-full px-3 py-1 text-xs font-semibold ${row.status === 'approved'
+            ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-400/10 dark:text-emerald-300'
+            : row.status === 'rejected' ? 'bg-red-50 text-red-800 dark:bg-red-400/10 dark:text-red-300'
+              : 'bg-sky-50 text-sky-800 dark:bg-sky-400/10 dark:text-sky-300'}`}>{outcomes[row.status]}</span>
+          <div className="text-xs leading-5 text-gray-600 dark:text-white/70">
+            <p>{row.reviewer ? `Reviewed by ${row.reviewer.first_name} ${row.reviewer.last_name}` : 'Reviewer not recorded'}</p>
+            {row.reviewed_at && <time dateTime={row.reviewed_at}>{format(parseISO(row.reviewed_at), "MMM d, yyyy 'at' h:mm a")}</time>}
+          </div>
+        </article>
+      ))}
+    </div>
+    {(page > 0 || rows.length > historyPageSize) && <div className="flex items-center justify-between">
+      <button type="button" className="btn-secondary" disabled={!page} onClick={() => setPage(page - 1)}>Newer</button>
+      <button type="button" className="btn-secondary" disabled={rows.length <= historyPageSize} onClick={() => setPage(page + 1)}>Older</button>
+    </div>}
+  </section>;
+}
+
 export function Requests({ embedded }: RequestsProps = {}) {
+  const { canApproveLeave, user, profile } = useAuth();
+  return <LeaveQueue key={`${user?.id}:${profile?.org_id}:${canApproveLeave}`} embedded={embedded} />;
+}
+
+function LeaveQueue({ embedded }: RequestsProps) {
   const { canApproveLeave } = useAuth();
   const { toast } = useToast();
-  const [requests, setRequests] = useState<UnavailabilityRequest[]>([]);
+  const [pending, setRequests] = useState<UnavailabilityRequest[]>([]);
+  const [view, setView] = useState<QueueView>('pending');
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const requestSequence = useRef({ value: 0 });
+  const today = churchToday();
+  const requests = pending.filter(row => !isPastLeave(row, today));
+  const past = pending.filter(row => isPastLeave(row, today));
   const [approvedUpcoming, setApprovedUpcoming] = useState<UnavailabilityRequest[]>([]);
   const [leaveEvents, setLeaveEvents] = useState<LeaveEvent[]>([]);
   const [eventScheduleError, setEventScheduleError] = useState(false);
@@ -277,20 +360,22 @@ export function Requests({ embedded }: RequestsProps = {}) {
   const [approvalNotes, setApprovalNotes] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const fetchRequests = async () => {
-    const today = format(new Date(), 'yyyy-MM-dd');
+  const fetchRequests = useCallback(async () => {
+    if (!canApproveLeave) { setLoading(false); return; }
+    const sequence = ++requestSequence.current.value;
+    const today = churchToday();
     const [pendingResult, approvedResult, eventsResult] = await Promise.all([
       supabase
         .from('user_availability')
-        .select('*, profiles!user_availability_user_id_fkey(*)')
+        .select('*, profiles!user_availability_user_id_fkey(first_name,last_name,avatar_url,nickname)')
         .eq('status', 'pending')
-        .or('request_type.eq.leave,request_type.is.null')
+        .or(leaveTypesFilter)
         .order('created_at', { ascending: true }),
       supabase
         .from('user_availability')
-        .select('*, profiles!user_availability_user_id_fkey(*)')
+        .select('*, profiles!user_availability_user_id_fkey(first_name,last_name,avatar_url,nickname)')
         .eq('status', 'approved')
-        .or('request_type.eq.leave,request_type.is.null')
+        .or(leaveTypesFilter)
         .or(`unavailable_date.gte.${today},end_date.gte.${today}`),
       supabase
         .from('events')
@@ -299,6 +384,9 @@ export function Requests({ embedded }: RequestsProps = {}) {
         .order('event_date', { ascending: true }),
     ]);
 
+    if (sequence !== requestSequence.current.value) return;
+    setLoadFailed(Boolean(pendingResult.error || approvedResult.error));
+    setRevision(previous => previous + 1);
     if (pendingResult.error) {
       console.error('Error fetching requests:', pendingResult.error);
     }
@@ -318,18 +406,55 @@ export function Requests({ embedded }: RequestsProps = {}) {
     setLeaveEvents(events);
     setEventScheduleError(Boolean(eventsResult.error));
     setLoading(false);
-  };
+  }, [canApproveLeave]);
 
   useEffect(() => {
-    fetchRequests();
-
+    void fetchRequests();
+    if (!canApproveLeave) return;
+    const sequence = requestSequence.current;
+    const refresh = () => { if (document.visibilityState === 'visible') void fetchRequests(); };
+    document.addEventListener('visibilitychange', refresh);
     const channel = supabase
       .channel('user_availability_changes')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'user_availability' }, fetchRequests)
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
-  }, []);
+    return () => {
+      sequence.value++;
+      document.removeEventListener('visibilitychange', refresh);
+      void supabase.removeChannel(channel);
+    };
+  }, [canApproveLeave, fetchRequests]);
+
+  // Keep an open queue current across midnight in the church time zone.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (churchToday() !== today) void fetchRequests();
+    }, 60000);
+    return () => window.clearInterval(timer);
+  }, [today, fetchRequests]);
+
+  const resolvePast = async (id: string) => {
+    if (saving || confirming !== id) return;
+    setSaving(true);
+    try {
+      const { data, error } = await supabase.rpc('resolve_past_leave', { p_request_id: id });
+      if (error) throw error;
+      if (!data) {
+        toast('error', 'This request changed or is no longer eligible. Check the refreshed queue.');
+      } else {
+        setRequests(rows => rows.filter(row => row.id !== id));
+        toast('success', 'Resolved in person and saved to History.');
+        dispatchBadgeCountsRefresh();
+      }
+      setConfirming(null);
+      void fetchRequests();
+    } catch {
+      toast('error', 'Could not confirm the resolution. Refresh the queue before trying again.');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const openApprovalModal = (request: UnavailabilityRequest, approved: boolean) => {
     setApprovalNotes('');
@@ -337,12 +462,19 @@ export function Requests({ embedded }: RequestsProps = {}) {
   };
 
   const handleApproval = async () => {
-    if (!approvalModal) return;
+    if (!approvalModal || saving) return;
+    if (isPastLeave(approvalModal.request)) {
+      setApprovalModal(null);
+      setView('past');
+      toast('error', 'These dates have passed. Check Past Requests.');
+      void fetchRequests();
+      return;
+    }
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
 
     setSaving(true);
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('user_availability')
       .update({
         status: approvalModal.approved ? 'approved' : 'rejected',
@@ -350,10 +482,14 @@ export function Requests({ embedded }: RequestsProps = {}) {
         reviewed_at: new Date().toISOString(),
         approval_notes: approvalNotes || null,
       })
-      .eq('id', approvalModal.request.id);
+      .eq('id', approvalModal.request.id)
+      .eq('status', 'pending')
+      .or(leaveTypesFilter)
+      .select('id').maybeSingle();
 
-    if (error) {
-      toast('error', 'Failed to update request');
+    if (error || !data) {
+      toast('error', error ? 'Failed to update request' : 'Request already reviewed. Refresh the queue.');
+      void fetchRequests();
       setSaving(false);
       return;
     }
@@ -361,6 +497,7 @@ export function Requests({ embedded }: RequestsProps = {}) {
     toast('success', approvalModal.approved ? 'Request approved' : 'Request denied');
     setSaving(false);
     setApprovalModal(null);
+    dispatchBadgeCountsRefresh();
     fetchRequests();
   };
 
@@ -394,9 +531,9 @@ export function Requests({ embedded }: RequestsProps = {}) {
           <LeadershipHeroCard
             tone="amber"
             icon={ClipboardCheck}
-            eyebrow="Pending Review"
+            eyebrow="Leadership"
             title="Leave Requests"
-            description="Review member leave requests and respond quickly so the team can plan ahead."
+            description="Review upcoming leave, close past requests and check previous decisions."
             action={(
               <button
                 onClick={fetchRequests}
@@ -411,17 +548,7 @@ export function Requests({ embedded }: RequestsProps = {}) {
         )}
         {embedded && (
           <div className="flex items-center justify-between">
-            <div className="flex items-baseline gap-2.5 px-0.5">
-              <span className="text-[10px] font-mono font-semibold tabular-nums text-gray-400/70 dark:text-white/25 tracking-widest">01</span>
-              <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-gray-500 dark:text-white/45 flex items-center gap-1.5">
-                <ClipboardCheck className="h-3 w-3" /> Pending Requests
-              </span>
-              {requests.length > 0 && (
-                <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-md bg-amber-50 dark:bg-amber-500/[0.18] text-amber-700 dark:text-amber-400 text-[10px] font-black border border-amber-200 dark:border-amber-500/25">
-                  {requests.length}
-                </span>
-              )}
-            </div>
+            <h2 className="text-base font-bold">Leave Requests</h2>
             <button
               onClick={fetchRequests}
               className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-black/[0.06] bg-white/70 text-gray-500 transition-colors hover:bg-white active:scale-[0.95] dark:border-white/[0.07] dark:bg-white/[0.04] dark:text-white/45 dark:hover:bg-white/[0.07]"
@@ -433,7 +560,59 @@ export function Requests({ embedded }: RequestsProps = {}) {
           </div>
         )}
 
-        {requests.length === 0 ? (
+        <div role="group" aria-label="Leave queue filters" className="grid grid-cols-[1fr_1fr_auto] items-center gap-1.5 sm:flex sm:gap-2">
+          {([
+            ['pending', 'Pending Review', requests.length],
+            ['past', 'Past Requests', past.length],
+            ['history', 'History', null],
+          ] as const).map(([key, label, count]) => (
+            <button type="button" key={key} aria-pressed={view === key} disabled={saving}
+              aria-label={count === null ? label : label + ' ' + count}
+              onClick={() => { setView(key); setConfirming(null); }}
+              className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-2 text-xs font-semibold sm:px-4 sm:text-sm ${view === key
+                ? 'bg-emerald-700 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-white/[0.08] dark:text-white/80 dark:hover:bg-white/[0.13]'}`}>
+              <span className="sm:hidden">{key === 'pending' ? 'Pending' : key === 'past' ? 'Past' : label}</span>
+              <span className="hidden sm:inline">{label}</span>
+              {count !== null && <span className="tabular-nums">{count}</span>}
+            </button>
+          ))}
+        </div>
+        {view === 'history' ? <LeaveHistory revision={revision} /> : loadFailed ? (
+          <p role="alert" className="text-sm">Could not load leave requests. <button className="font-semibold underline" onClick={fetchRequests}>Try again</button></p>
+        ) : view === 'past' ? (
+          <section aria-label="Past requests" className="space-y-3">
+            {past.length === 0 ? <p className="py-8 text-center text-sm text-gray-600 dark:text-white/70">No past requests to resolve.</p> : (
+              <p className="text-sm leading-5 text-gray-600 dark:text-white/70">These dates have passed. Only mark a request as resolved if leadership handled it in person.</p>
+            )}
+            {past.map(row => (
+              <article key={row.id} className="rounded-2xl border border-gray-200 bg-white p-4 dark:border-white/10 dark:bg-white/[0.055] sm:p-5">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                  <div className="flex min-w-0 flex-1 gap-3">
+                    <Avatar src={row.profiles?.avatar_url} firstName={row.profiles?.first_name || 'Member'} lastName={row.profiles?.last_name} size="md" className="shrink-0" />
+                    <div className="min-w-0 space-y-1">
+                      <h3 className="text-sm font-bold">{row.profiles?.first_name || 'Member'} {row.profiles?.last_name}</h3>
+                      <p className="text-sm font-semibold">{formatLeaveDate(row)}</p>
+                      {row.reason && <p className="max-w-2xl break-words text-sm leading-5 text-gray-600 dark:text-white/70">{row.reason}</p>}
+                      <p className="pt-1 text-xs text-gray-500 dark:text-white/55">Submitted {format(parseISO(row.created_at), "MMM d, yyyy 'at' h:mm a")}</p>
+                    </div>
+                  </div>
+                  {confirming !== row.id && <button type="button" className="btn-secondary min-h-11 shrink-0" disabled={saving} onClick={() => setConfirming(row.id)}>
+                    <Check className="h-4 w-4" /> Mark as Resolved
+                  </button>}
+                </div>
+                {confirming === row.id && (
+                  <div className="mt-4 flex flex-col gap-3 border-t border-gray-200 pt-4 dark:border-white/10 lg:flex-row lg:items-center">
+                    <p role="status" className="flex-1 text-sm leading-5">Confirm this was handled in person. History will show your name and the time. No notification will be sent.</p>
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <button type="button" disabled={saving} className="btn-secondary min-h-11" onClick={() => setConfirming(null)}>Cancel</button>
+                      <button type="button" disabled={saving} className="btn-primary min-h-11" onClick={() => resolvePast(row.id)}>{saving ? 'Saving…' : 'Confirm resolution'}</button>
+                    </div>
+                  </div>
+                )}
+              </article>
+            ))}
+          </section>
+        ) : requests.length === 0 ? (
           <motion.div
             initial={isDesktopLayout() ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
@@ -448,7 +627,7 @@ export function Requests({ embedded }: RequestsProps = {}) {
               <Check className="h-6 w-6 text-white" />
             </div>
             <h2 className="text-base font-bold text-gray-900 dark:text-white" style={{ letterSpacing: '-0.02em' }}>All Caught Up</h2>
-            <p className="text-sm text-gray-400 dark:text-white/40 mt-1">No pending leave requests.</p>
+            <p className="text-sm text-gray-400 dark:text-white/40 mt-1">No current or upcoming requests to review.</p>
           </motion.div>
         ) : (
           <motion.div
@@ -534,7 +713,7 @@ export function Requests({ embedded }: RequestsProps = {}) {
           </motion.div>
         )}
 
-        {!embedded && (
+        {!embedded && !loadFailed && view === 'pending' && (
           <section className="pt-2 sm:pt-3">
             <div className="mb-3 flex items-end justify-between gap-3 px-1">
               <div>

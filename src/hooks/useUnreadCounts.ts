@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
+import { activeLeaveFilter, leaveTypesFilter } from '../lib/leaveQueue';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { BADGE_COUNTS_REFRESH_EVENT } from '../lib/realtimeSignals';
@@ -32,13 +33,12 @@ function isLeadershipRole(value: unknown): boolean {
 }
 
 export function useUnreadCounts() {
-  const { user } = useAuth();
+  const { user, canApproveLeave } = useAuth();
   const [counts, setCounts] = useState<UnreadCounts>({ announcements: 0, events: 0, messages: 0, pendingLeave: 0, pendingSwaps: 0, pendingSetlists: 0 });
   const debounceRef = useRef<NodeJS.Timeout>();
   const channelId = useRef(`unread-counts-${Math.random().toString(36).substr(2, 9)}`);
 
   // Check permissions for counts
-  const [canSeePendingLeave, setCanSeePendingLeave] = useState(false);
   const [isLeader, setIsLeader] = useState(false);
 
   useEffect(() => {
@@ -49,7 +49,6 @@ export function useUnreadCounts() {
       const isOrgAdmin = (await supabase.from('profiles').select('is_org_admin').eq('id', user.id).single()).data?.is_org_admin || false;
       
       setIsLeader(isLdr || isOrgAdmin);
-      setCanSeePendingLeave(isLdr || isOrgAdmin);
     };
     checkPerms();
   }, [user]);
@@ -70,8 +69,8 @@ export function useUnreadCounts() {
       supabase.from('announcement_views').select('announcement_id').eq('user_id', user.id),
       supabase.from('event_assignments').select('id', { count: 'exact', head: true }).eq('user_id', user.id).eq('status', 'pending'),
       supabase.rpc('get_conversations'),
-      canSeePendingLeave
-        ? supabase.from('user_availability').select('id', { count: 'exact', head: true }).eq('status', 'pending').eq('request_type', 'leave')
+      canApproveLeave
+        ? supabase.from('user_availability').select('id', { count: 'exact', head: true }).eq('status', 'pending').or(leaveTypesFilter).or(activeLeaveFilter())
         : Promise.resolve(null),
       isLeader
         ? supabase.from('setlists').select('id', { count: 'exact', head: true }).eq('status', 'pending_review')
@@ -104,7 +103,7 @@ export function useUnreadCounts() {
       pendingSwaps: pendingSwapsRes?.count || 0,
       messages: unreadMessages,
     });
-  }, [user, canSeePendingLeave, isLeader]);
+  }, [user, canApproveLeave, isLeader]);
 
   const debouncedFetch = useCallback(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);

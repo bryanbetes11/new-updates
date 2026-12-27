@@ -8,6 +8,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { format, formatDistanceToNow, parseISO } from 'date-fns';
 import { motion, type Variants } from 'framer-motion';
 import { Calendar, Clock, Music, ChevronRight, Megaphone, Trash2, ListChecks, ArrowLeftRight, Check, X, RefreshCw, MoreHorizontal, Upload, UserPlus, MessageCircle, UserX, Shield, AlertCircle, CheckCircle2, type LucideIcon } from 'lucide-react';
+import { activeLeaveFilter, leaveTypesFilter } from '../lib/leaveQueue';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
@@ -454,7 +455,7 @@ export function Dashboard() {
 
 function AccountDashboard() {
   const desktop = useDesktopLayout();
-  const { user, profile, offlineMode, isLeader, isOrgAdmin, isPlatformOwner, isProductionDirector, capabilities } = useAuth();
+  const { user, profile, offlineMode, isLeader, canApproveLeave, isOrgAdmin, isPlatformOwner, isProductionDirector, capabilities } = useAuth();
   const cacheScope = deviceCacheScope(user?.id, profile?.org_id);
   const listScope = listCacheScope(user?.id, profile?.org_id);
   const dashboardKey = user?.id && profile?.org_id ? `${user.id}:${profile.org_id}` : null;
@@ -636,9 +637,9 @@ function AccountDashboard() {
           'Unavailable members',
           markIssue('availability'),
         ),
-        isLeader
+        canApproveLeave
           ? withDashboardTimeout(
-              supabase.from('user_availability').select('id', { count: 'exact', head: true }).eq('status', 'pending').eq('request_type', 'leave'),
+              supabase.from('user_availability').select('id', { count: 'exact', head: true }).eq('status', 'pending').or(leaveTypesFilter).or(activeLeaveFilter()),
               emptyList,
               'Pending leave count',
             )
@@ -876,7 +877,7 @@ function AccountDashboard() {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [cacheScope, dashboardKey, isLeader, user, listScope]);
+  }, [cacheScope, dashboardKey, canApproveLeave, user, listScope]);
 
   useEffect(() => {
     if (!user || offlineMode) return;
@@ -1220,7 +1221,7 @@ function AccountDashboard() {
       detailPath: firstPendingSetlistEventId ? `/events/${firstPendingSetlistEventId}?tab=setlist` : undefined,
       icon: ListChecks,
     }] : []),
-    ...((isLeader || isOrgAdmin) && pendingLeaveCount > 0 ? [{
+    ...(canApproveLeave && pendingLeaveCount > 0 ? [{
       id: 'pending-leave',
       title: `Review ${pendingLeaveCount} leave request${pendingLeaveCount === 1 ? '' : 's'}`,
       detail: 'Availability approval is pending',

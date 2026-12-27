@@ -1,5 +1,6 @@
 import { isDesktopLayout } from '../hooks/usePhoneLayout';
 import { useState, useEffect, useCallback } from 'react';
+import { isPastLeave, leaveTypesFilter } from '../lib/leaveQueue';
 import { churchToday, nextApprovedLeave } from '../lib/workflowDates';
 import { format, parseISO } from 'date-fns';
 import { motion, type Variants } from 'framer-motion';
@@ -14,6 +15,8 @@ import { EmptyState } from '../components/EmptyState';
 import type { UserAvailability } from '../types';
 
 const STATUS_TONE: Record<string, { label: string; cls: string; dot: string }> = {
+  resolved_in_person: { label: 'Resolved in person', cls: 'bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300', dot: '#10b981' },
+  past: { label: 'Past request', cls: 'bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-white/70', dot: '#9ca3af' },
   pending:   { label: 'Pending',   cls: 'bg-amber-50 dark:bg-amber-500/[0.12] text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/25',     dot: '#f59e0b' },
   approved:  { label: 'Approved',  cls: 'bg-emerald-50 dark:bg-emerald-500/[0.12] text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/25', dot: '#22c55e' },
   rejected:  { label: 'Rejected',  cls: 'bg-red-50 dark:bg-red-500/[0.12] text-red-700 dark:text-red-300 border border-red-200 dark:border-red-500/25',                  dot: '#ef4444' },
@@ -47,6 +50,7 @@ export function RequestLeave() {
       .from('user_availability')
       .select('*')
       .eq('user_id', user.id)
+      .or(leaveTypesFilter)
       .order('unavailable_date', { ascending: false });
     if (error) {
       setLoadError('We could not load your leave requests. Check your connection and try again.');
@@ -78,9 +82,10 @@ export function RequestLeave() {
 
   if (loading) return <PageLoader />;
 
-  // Stats
+  const today = churchToday();
+  const displayStatus = (leave: UserAvailability) => leave.status === 'pending' && isPastLeave(leave, today) ? 'past' : leave.status;
   const counts = {
-    pending: availability.filter(a => a.status === 'pending').length,
+    pending: availability.filter(a => displayStatus(a) === 'pending').length,
     approved: availability.filter(a => a.status === 'approved').length,
     total: availability.length,
   };
@@ -150,7 +155,7 @@ export function RequestLeave() {
                 <>
                   <p className="text-[10px] font-black uppercase tracking-[0.18em] text-emerald-700/70 dark:text-emerald-300/80">Latest request</p>
                   <p className="mt-1 truncate text-sm font-extrabold text-gray-800 dark:text-white">
-                    {STATUS_TONE[latestRequest.status]?.label || 'Pending'}
+                    {STATUS_TONE[displayStatus(latestRequest)]?.label || 'Pending'}
                     <span className="font-mono text-xs font-semibold text-gray-400 dark:text-emerald-100/55"> · {latestRequest.reason || 'No reason added'}</span>
                   </p>
                 </>
@@ -220,7 +225,7 @@ export function RequestLeave() {
               </div>
             </div>
             {availability.map(a => {
-              const tone = STATUS_TONE[a.status] || STATUS_TONE.pending;
+              const tone = STATUS_TONE[displayStatus(a)] || STATUS_TONE.pending;
               const isRange = a.leave_type === 'range' && a.start_date && a.end_date;
               const displayDate = a.leave_type === 'single' && a.unavailable_date
                 ? format(parseISO(a.unavailable_date), 'EEEE, MMMM d, yyyy')
@@ -277,7 +282,7 @@ export function RequestLeave() {
                       )}
                     </div>
 
-                    {(a.status === 'pending' || a.status === 'approved') && (
+                    {(displayStatus(a) === 'pending' || (a.status === 'approved' && !isPastLeave(a, today))) && (
                       <div className="flex items-center gap-1 shrink-0">
                         {a.status === 'pending' && (
                           <button aria-haspopup="dialog"

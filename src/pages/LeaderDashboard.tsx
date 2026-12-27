@@ -71,7 +71,6 @@ export function LeaderDashboard({ embedded }: LeaderDashboardProps = {}) {
   const [pendingSetlists, setPendingSetlists] = useState<Setlist[]>([]);
   const [upcomingUnavailable, setUpcomingUnavailable] = useState<UserAvailability[]>([]);
   const [suspendedMembers, setSuspendedMembers] = useState<{ id: string; first_name: string; last_name: string; avatar_url: string | null; ministry_status: string }[]>([]);
-  const [pendingLeave, setPendingLeave] = useState<number>(0);
 
   useEffect(() => {
     if (!isLeader) { setLoading(false); return; }
@@ -81,7 +80,7 @@ export function LeaderDashboard({ embedded }: LeaderDashboardProps = {}) {
     const currentQuarter = getQuarterFromDate(new Date());
 
     const load = async () => {
-      const [offensesRes, disciplineRes, setlistsRes, unavailableRes, suspendedRes, pendingLeaveRes] = await Promise.all([
+      const [offensesRes, disciplineRes, setlistsRes, unavailableRes, suspendedRes] = await Promise.all([
         supabase.rpc('get_all_members_attendance_stats', { p_year: currentYear, p_quarter: currentQuarter }),
         supabase.from('discipline_records')
           .select('*, profile:user_id(id, first_name, last_name, nickname, avatar_url)', { count: 'exact' })
@@ -103,9 +102,6 @@ export function LeaderDashboard({ embedded }: LeaderDashboardProps = {}) {
           .select('id, first_name, last_name, avatar_url, ministry_status')
           .in('ministry_status', ['suspended', 'restoration'])
           .eq('is_onboarded', true),
-        supabase.from('user_availability')
-          .select('id', { count: 'exact', head: true })
-          .eq('status', 'pending'),
       ]);
 
       const offenseData = (offensesRes.data || []) as RecentOffense[];
@@ -117,7 +113,6 @@ export function LeaderDashboard({ embedded }: LeaderDashboardProps = {}) {
       setPendingSetlists((setlistsRes.data || []) as Setlist[]);
       setUpcomingUnavailable((unavailableRes.data || []) as UserAvailability[]);
       setSuspendedMembers((suspendedRes.data || []) as typeof suspendedMembers);
-      setPendingLeave(pendingLeaveRes.count || 0);
       setLoading(false);
     };
 
@@ -238,7 +233,7 @@ export function LeaderDashboard({ embedded }: LeaderDashboardProps = {}) {
             </div>
             <div className="grid gap-px bg-gray-100 dark:bg-white/[0.06] sm:grid-cols-2 xl:grid-cols-3">
               {[
-                { label: 'Leave Queue', description: 'Pending requests and approved upcoming leave', value: pendingLeave, valueLabel: 'pending', icon: CalendarCheck, path: '/leadership/leave', tone: 'text-amber-600 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/[0.10]' },
+                { label: 'Leave Queue', description: 'Pending requests and approved upcoming leave', value: unread.pendingLeave, valueLabel: 'pending', icon: CalendarCheck, path: '/leadership/leave', tone: 'text-amber-600 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/[0.10]' },
                 { label: 'Setlist Queue', description: 'Proposals waiting for leadership review', value: unread.pendingSetlists, valueLabel: 'to review', icon: ListMusic, path: '/leadership/setlists', tone: 'text-emerald-600 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/[0.10]' },
                 { label: 'Swap Requests', description: 'Coverage changes awaiting approval', value: unread.pendingSwaps, valueLabel: 'pending', icon: ArrowLeftRight, path: '/leadership/swaps', tone: 'text-sky-600 dark:text-sky-300 bg-sky-50 dark:bg-sky-500/[0.10]' },
                 { label: 'Accountability', description: 'Attendance concerns and open ministry records', value: offenseCount, valueLabel: 'with offenses', secondaryValue: disciplineCount, secondaryValueLabel: 'discipline open', icon: AlertTriangle, path: '/leadership/accountability', tone: 'text-rose-600 dark:text-rose-300 bg-rose-50 dark:bg-rose-500/[0.10]' },

@@ -44,7 +44,7 @@ import { hasEventScheduleEnded, isEventCompleted } from '../lib/eventLifecycle';
 import { hasEventLifecycleAccess } from '../lib/eventLifecycleAccess';
 import { loadSyncedPreference, saveSyncedPreference } from '../lib/syncedPreferences';
 import { calculatePolicyProposalDueDate, DEFAULT_EVENT_TEMPLATE_POLICIES, eventTemplateFor, normalizeEventTemplatePolicies, type EventTemplatePolicies } from '../lib/eventPolicy';
-import { compareEventSchedule, eventScheduleKey } from '../lib/eventChronology';
+import { getEventListItems, splitEventList } from '../lib/eventChronology';
 import { getOutMemberIdsForDate, type MemberAvailabilityWindow } from '../lib/memberAvailability';
 import { isParticipantRole } from '../lib/eventAssignmentRoles';
 
@@ -610,7 +610,7 @@ function EventCard({ event, calendarEntries, songLeaderMap, setlistInfoMap, onEv
   );
 }
 
-function BirthdayCard({ name, date, artworkClassName = 'h-16 w-16', variant = 'list' }: { name: string; date: string; artworkClassName?: string; variant?: 'list' | 'directory' }) {
+function BirthdayCard({ name, date, artworkClassName = 'h-16 w-16', variant = 'list' }: { name: string; date: string; artworkClassName?: string; variant?: 'list' | 'featured' | 'directory' }) {
   const { user } = useAuth();
   const { toast } = useToast();
   const [wishing, setWishing] = useState(false);
@@ -683,6 +683,28 @@ function BirthdayCard({ name, date, artworkClassName = 'h-16 w-16', variant = 'l
     toast('success', `Birthday wish sent to ${firstName}! 🎉`);
     setWished(true);
   };
+
+  if (variant === 'featured') return (
+    <div className="flex h-full min-w-0 flex-col rounded-[1rem] bg-white/[0.025] p-1.5">
+      <div className="relative flex aspect-[4/3] w-full shrink-0 items-center justify-center overflow-hidden rounded-[0.72rem] border border-pink-200/60 bg-gradient-to-br from-pink-100 to-rose-50 dark:border-white/[0.08] dark:from-[#472338] dark:to-[#1e151c]">
+        <PartyPopper aria-hidden="true" className="h-8 w-8 text-pink-600 dark:text-pink-200" />
+        <time dateTime={date} className="keep-white absolute left-2 top-2 rounded-md border border-white/10 bg-black/75 px-2 py-1 text-[9px] font-black uppercase tracking-[0.08em] text-white shadow-lg">
+          {format(parseISO(date), 'MMM dd')}
+        </time>
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col px-1 pb-1 pt-2.5">
+        <p className="truncate text-[13px] font-black leading-snug tracking-[-0.015em] text-white" title={name}>{name}</p>
+        <p className="mt-1 truncate text-[10px] font-semibold text-white/55">
+          <span className="font-bold text-pink-600 dark:text-pink-300">Birthday</span>
+          <span className="mx-1.5">·</span>{isToday ? 'Today' : format(parseISO(date), 'EEEE')}
+        </p>
+        {isToday && <button type="button" onClick={handleWish} disabled={wishing || wished}
+          className="mt-auto min-h-11 text-left text-xs font-bold text-pink-700 disabled:opacity-60 dark:text-pink-300">
+          {wished ? 'Wished' : wishing ? 'Sending…' : 'Send Birthday Wish'}
+        </button>}
+      </div>
+    </div>
+  );
 
   if (variant === 'directory') return (
     <div className="desktop-event-birthday-directory grid w-full items-center gap-4 py-2">
@@ -777,49 +799,20 @@ const createEmptyEventForm = (eventDate = ''): EventFormState => ({
   linked_event_id: '',
 });
 
-function EventList({ events, calendarEntries, songLeaderMap, setlistInfoMap, onEventClick, onLifecycleChange, showPast, inactiveAssignments, declinedAssignments, availabilityState, animateItems = true, layout = 'list' }: {
-  events: Event[]; calendarEntries: CalendarEntry[]; songLeaderMap?: Record<string, string>; setlistInfoMap?: Record<string, SetlistInfo>; onEventClick: (id: string) => void; onLifecycleChange?: (event: Event) => void; showPast?: boolean; inactiveAssignments?: InactiveAssignmentGroups; animateItems?: boolean; layout?: 'list' | 'grid';
+type EventListItem = ReturnType<typeof getEventListItems<Event>>[number];
+
+function EventList({ items: merged, calendarEntries, songLeaderMap, setlistInfoMap, onEventClick, onLifecycleChange, showPast, inactiveAssignments, declinedAssignments, availabilityState, animateItems = true, layout = 'list' }: {
+  items: EventListItem[]; calendarEntries: CalendarEntry[]; songLeaderMap?: Record<string, string>; setlistInfoMap?: Record<string, SetlistInfo>; onEventClick: (id: string) => void; onLifecycleChange?: (event: Event) => void; showPast?: boolean; inactiveAssignments?: InactiveAssignmentGroups; animateItems?: boolean; layout?: 'list' | 'grid';
   declinedAssignments?: DeclinedAssignmentGroups; availabilityState?: AvailabilityState;
 }) {
-  const now = new Date();
-  const today = startOfDay(now);
-
-  const displayEvents = showPast
-    ? events.filter(e => isEventCompleted(e)).sort((a, b) => compareEventSchedule(a, b, 'descending'))
-    : events.filter(e => !isEventCompleted(e)).sort((a, b) => compareEventSchedule(a, b));
-
-  // Upcoming birthday entries (deduplicated, not shown in past view)
-  const birthdayEntries = showPast ? [] : Array.from(
-    new Map(
-      calendarEntries
-        .filter(e => e.type === 'birthday' && parseISO(e.date) >= today)
-        .map(e => [`${e.name}-${e.date}`, e])
-    ).values()
-  );
-
-  type ListItem =
-    | { kind: 'event'; sortDate: string; sortKey: string; event: Event }
-    | { kind: 'birthday'; sortDate: string; sortKey: string; entry: CalendarEntry };
-
-  const merged: ListItem[] = [
-    ...displayEvents.map(e => ({ kind: 'event' as const, sortDate: e.event_date, sortKey: eventScheduleKey(e), event: e })),
-    ...birthdayEntries.map(e => ({ kind: 'birthday' as const, sortDate: e.date, sortKey: `${e.date}T23:59:59.999`, entry: e })),
-  ].sort((a, b) => showPast
-    ? b.sortKey.localeCompare(a.sortKey)
-    : a.sortKey.localeCompare(b.sortKey)
-  );
-
   if (merged.length === 0) return null;
+  const { featuredItems, remainingItems } = splitEventList(merged);
 
-  const featuredEvents = merged.filter((item): item is Extract<ListItem, { kind: 'event' }> => item.kind === 'event').slice(0, 4);
-  const featuredEventIds = new Set(featuredEvents.map(item => item.event.id));
-  const remainingItems = merged.filter(item => item.kind !== 'event' || !featuredEventIds.has(item.event.id));
-
-  const renderItem = (item: ListItem, featured = false) => (
+  const renderItem = (item: EventListItem, featured = false) => (
     item.kind === 'event' ? (
       <EventCard event={item.event} calendarEntries={calendarEntries} songLeaderMap={songLeaderMap} setlistInfoMap={setlistInfoMap} onEventClick={onEventClick} onLifecycleChange={onLifecycleChange} isPast={showPast} inactiveMembers={inactiveAssignments?.[item.event.id]} declinedMembers={declinedAssignments?.[item.event.id]} availabilityState={availabilityState} variant={featured ? 'featured' : 'list'} />
     ) : (
-      <BirthdayCard name={item.entry.name} date={item.entry.date} />
+      <BirthdayCard name={item.entry.name} date={item.entry.date} variant={featured ? 'featured' : 'list'} />
     )
   );
 
@@ -827,20 +820,20 @@ function EventList({ events, calendarEntries, songLeaderMap, setlistInfoMap, onE
     if (layout === 'grid') {
       return (
         <div className="touch-action-pan-y grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
-          {merged.map(item => <div key={item.kind === 'event' ? item.event.id : `bday-${item.entry.name}-${item.entry.date}`}>{renderItem(item)}</div>)}
+          {merged.map(item => <div key={item.key}>{renderItem(item)}</div>)}
         </div>
       );
     }
     return (
       <div className="touch-action-pan-y space-y-3">
-        {featuredEvents.length > 0 ? (
+        {featuredItems.length > 0 ? (
           <div className="grid grid-cols-2 gap-2.5 border-b border-white/[0.08] pb-4 lg:grid-cols-4">
-            {featuredEvents.map(item => <div key={item.event.id} className="min-w-0">{renderItem(item, true)}</div>)}
+            {featuredItems.map(item => <div key={item.key} className="min-w-0">{renderItem(item, true)}</div>)}
           </div>
         ) : null}
         {remainingItems.length > 0 ? (
           <div className="divide-y divide-white/[0.08]">
-            {remainingItems.map(item => <div key={item.kind === 'event' ? item.event.id : `bday-${item.entry.name}-${item.entry.date}`} className="touch-action-pan-y">{renderItem(item)}</div>)}
+            {remainingItems.map(item => <div key={item.key} className="touch-action-pan-y">{renderItem(item)}</div>)}
           </div>
         ) : null}
       </div>
@@ -856,50 +849,23 @@ function EventList({ events, calendarEntries, songLeaderMap, setlistInfoMap, onE
     >
       {layout === 'grid' ? (
         <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
-          {merged.map(item => <motion.div key={item.kind === 'event' ? item.event.id : `bday-${item.entry.name}-${item.entry.date}`} variants={itemAnim}>{renderItem(item)}</motion.div>)}
+          {merged.map(item => <motion.div key={item.key} variants={itemAnim}>{renderItem(item)}</motion.div>)}
         </div>
       ) : <>
-        {featuredEvents.length > 0 ? (
+        {featuredItems.length > 0 ? (
           <div className="grid grid-cols-2 gap-2.5 border-b border-white/[0.08] pb-4 lg:grid-cols-4">
-            {featuredEvents.map(item => <motion.div key={item.event.id} variants={itemAnim} className="min-w-0">{renderItem(item, true)}</motion.div>)}
+            {featuredItems.map(item => <motion.div key={item.key} variants={itemAnim} className="min-w-0">{renderItem(item, true)}</motion.div>)}
           </div>
         ) : null}
         {remainingItems.length > 0 ? (
           <div className="divide-y divide-white/[0.08]">
-            {remainingItems.map(item => <motion.div key={item.kind === 'event' ? item.event.id : `bday-${item.entry.name}-${item.entry.date}`} variants={itemAnim}>{renderItem(item)}</motion.div>)}
+            {remainingItems.map(item => <motion.div key={item.key} variants={itemAnim}>{renderItem(item)}</motion.div>)}
           </div>
         ) : null}
       </>}
     </motion.div>
   );
 }
-
-function getEventListItems(events: Event[], calendarEntries: CalendarEntry[], showPast?: boolean) {
-  const now = new Date();
-  const today = startOfDay(now);
-  const displayEvents = showPast
-    ? events.filter(e => isEventCompleted(e)).sort((a, b) => compareEventSchedule(a, b, 'descending'))
-    : events.filter(e => !isEventCompleted(e)).sort((a, b) => compareEventSchedule(a, b));
-  const birthdayEntries = showPast ? [] : Array.from(
-    new Map(
-      calendarEntries
-        .filter(e => e.type === 'birthday' && parseISO(e.date) >= today)
-        .map(e => [`${e.name}-${e.date}`, e])
-    ).values()
-  );
-
-  return [
-    ...displayEvents.map(e => ({ kind: 'event' as const, sortDate: e.event_date, sortKey: eventScheduleKey(e), event: e })),
-    ...birthdayEntries.map(e => ({ kind: 'birthday' as const, sortDate: e.date, sortKey: `${e.date}T23:59:59.999`, entry: e })),
-  ].sort((a, b) => showPast
-    ? b.sortKey.localeCompare(a.sortKey)
-    : a.sortKey.localeCompare(b.sortKey)
-  );
-}
-
-type EventListItem =
-  | { kind: 'event'; sortDate: string; sortKey: string; event: Event }
-  | { kind: 'birthday'; sortDate: string; sortKey: string; entry: CalendarEntry };
 
 function groupEventItemsByMonth(items: EventListItem[]) {
   const groups = new Map<string, EventListItem[]>();
@@ -912,8 +878,8 @@ function groupEventItemsByMonth(items: EventListItem[]) {
   return Array.from(groups.entries()).map(([month, monthItems]) => ({ month, items: monthItems }));
 }
 
-function EventDesktopCardGroups({ events, calendarEntries, songLeaderMap, setlistInfoMap, onEventClick, onLifecycleChange, showPast, inactiveAssignments, declinedAssignments, availabilityState }: {
-  events: Event[];
+function EventDesktopCardGroups({ items, calendarEntries, songLeaderMap, setlistInfoMap, onEventClick, onLifecycleChange, showPast, inactiveAssignments, declinedAssignments, availabilityState }: {
+  items: EventListItem[];
   calendarEntries: CalendarEntry[];
   songLeaderMap?: Record<string, string>;
   setlistInfoMap?: Record<string, SetlistInfo>;
@@ -924,8 +890,7 @@ function EventDesktopCardGroups({ events, calendarEntries, songLeaderMap, setlis
   declinedAssignments?: DeclinedAssignmentGroups;
   availabilityState?: AvailabilityState;
 }) {
-  const allItems = getEventListItems(events, calendarEntries, showPast) as EventListItem[];
-  const monthGroups = groupEventItemsByMonth(allItems);
+  const monthGroups = groupEventItemsByMonth(items);
 
   return (
     <motion.div
@@ -1501,7 +1466,8 @@ export function Events() {
   // Preserve the saved desktop preference without applying a hidden calendar
   // to portrait search results.
   const showCalendar = desktopView === 'calendar' && (!phone || widePhone);
-  const displayEvents = showCalendar ? calendarEvents : filtered;
+  const listItems = getEventListItems(filtered, calendarEntries, format(today, 'yyyy-MM-dd'), activeTab === 'past', search);
+  const hasResults = showCalendar ? calendarEvents.length > 0 : listItems.length > 0;
   const phoneViews = [
     { id: 'upcoming', label: 'Upcoming', count: upcomingEvents.length },
     { id: 'past', label: 'Past events', count: pastEvents.length },
@@ -1679,7 +1645,7 @@ export function Events() {
         {/* ── Content ── */}
         <div>
         {inactiveChecksUnavailable && activeTab === 'upcoming' && <p role="status" className="mb-3 text-xs text-amber-700 dark:text-amber-300">Inactive-member assignment checks are unavailable. Reconnect or return to this page to retry.</p>}
-        {displayEvents.length === 0 ? (
+        {!hasResults ? (
           <EmptyState
             icon={<Calendar className="h-8 w-8" />}
             title="No events found"
@@ -1703,7 +1669,7 @@ export function Events() {
             ) : (
               <motion.div {...fadeUp(0.1)} className="hidden lg:block">
                 <EventDesktopCardGroups
-                  events={filtered}
+                  items={listItems}
                   calendarEntries={calendarEntries}
                   songLeaderMap={songLeaderMap}
                   setlistInfoMap={setlistInfoMap}
@@ -1717,7 +1683,7 @@ export function Events() {
               </motion.div>
             )}
             <div className={`touch-action-pan-y ${showCalendar ? 'md:hidden' : 'lg:hidden'}`}>
-              <EventList events={filtered} calendarEntries={calendarEntries} songLeaderMap={songLeaderMap} setlistInfoMap={setlistInfoMap} onEventClick={openListedEvent} onLifecycleChange={cacheState === 'fresh' ? handleEventLifecycleChange : undefined} showPast={activeTab === 'past'} inactiveAssignments={inactiveAssignments} declinedAssignments={declinedAssignments} availabilityState={availabilityState} animateItems={false} />
+              <EventList items={listItems} calendarEntries={calendarEntries} songLeaderMap={songLeaderMap} setlistInfoMap={setlistInfoMap} onEventClick={openListedEvent} onLifecycleChange={cacheState === 'fresh' ? handleEventLifecycleChange : undefined} showPast={activeTab === 'past'} inactiveAssignments={inactiveAssignments} declinedAssignments={declinedAssignments} availabilityState={availabilityState} animateItems={false} />
             </div>
           </>
         )}

@@ -1,3 +1,4 @@
+import { isDesktopLayout } from '../hooks/usePhoneLayout';
 import { motion } from 'framer-motion';
 import type { LucideIcon } from 'lucide-react';
 
@@ -68,7 +69,7 @@ export function LeadershipHeroCard({
 
   return (
     <motion.section
-      initial={{ opacity: 0, y: 14, filter: 'blur(6px)' }}
+      initial={isDesktopLayout() ? false : { opacity: 0, y: 14, filter: 'blur(6px)' }}
       animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
       transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
       className={`leadership-page-hero relative overflow-hidden rounded-[1.9rem] border p-5 shadow-[0_24px_80px_-46px_rgba(15,23,42,0.38)] sm:p-6 ${styles.border} ${styles.background}`}

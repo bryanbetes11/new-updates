@@ -1,6 +1,7 @@
+import { useDesktopListScroll, useDesktopListState } from '../hooks/useDesktopListState';
 import { Capacitor } from '@capacitor/core';
 import { PhoneToolbar } from '../components/PhoneToolbar';
-import { usePhoneLayout } from '../hooks/usePhoneLayout';
+import { usePhoneLayout, isDesktopLayout } from '../hooks/usePhoneLayout';
 import { rememberGlassOrigin } from '../hooks/useGlassOrigin';
 import { isSetlistMeaningfullyCreated } from '../lib/setlistPersistence';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -84,7 +85,7 @@ function getRelatedProfile(profile: RelatedProfile | RelatedProfile[] | null | u
   return Array.isArray(profile) ? profile[0] : profile;
 }
 
-const fadeUp = (delay = 0) => ({
+const fadeUp = (delay = 0) => isDesktopLayout() ? {} : ({
   initial: { opacity: 0, y: 14 },
   animate: { opacity: 1, y: 0 },
   transition: { duration: 0.42, delay, ease: [0.16, 1, 0.3, 1] as [number, number, number, number] },
@@ -379,7 +380,7 @@ function EventCard({ event, calendarEntries, songLeaderMap, setlistInfoMap, onEv
     <div className={variant === 'featured' ? 'desktop-featured-event relative h-full' : 'relative'}>
       <button
         ref={eventButtonRef}
-        aria-haspopup={canManageLifecycle || window.matchMedia('(min-width: 1024px)').matches ? 'dialog' : undefined}
+        aria-haspopup={!isDesktopLayout() && canManageLifecycle ? 'dialog' : undefined}
         data-event-launcher
         onClick={clickEvent => {
           if (longPressTriggeredRef.current || lifecycleDialogMode) {
@@ -848,7 +849,7 @@ function EventList({ events, calendarEntries, songLeaderMap, setlistInfoMap, onE
 
   return (
     <motion.div
-      initial="hidden"
+      initial={isDesktopLayout() ? false : "hidden"}
       animate="show"
       variants={{ hidden: {}, show: { transition: { staggerChildren: 0.05 } } }}
       className="touch-action-pan-y space-y-3"
@@ -928,7 +929,7 @@ function EventDesktopCardGroups({ events, calendarEntries, songLeaderMap, setlis
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 8 }}
+      initial={isDesktopLayout() ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
       className="desktop-event-directory"
@@ -1015,7 +1016,7 @@ export function Events() {
   const openEvent = useCallback((id: string, tab?: 'team') => {
     const desktop = window.matchMedia('(min-width: 1024px)').matches;
     navigate(`/events/${id}${tab ? `?tab=${tab}` : ''}`, desktop
-      ? { state: { backgroundLocation: location, returnTo: `${location.pathname}${location.search}` } }
+      ? { state: { fromList: true, returnTo: `${location.pathname}${location.search}` } }
       : undefined);
   }, [location, navigate]);
   const [events, setEvents] = useState<Event[]>([]);
@@ -1024,7 +1025,8 @@ export function Events() {
   const availabilityState = leaveState === 'ready' ? assignmentState : leaveState;
   const openListedEvent = (eventId: string) => openEvent(eventId, inactiveAssignments[eventId]?.length ? 'team' : undefined);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useDesktopListState<string>('search', '');
+  useDesktopListScroll(!loading && visibleScope === viewScope);
   const [showCreate, setShowCreate] = useState(false);
   const [creating, setCreating] = useState(false);
   const [members, setMembers] = useState<EventMemberSummary[]>([]);

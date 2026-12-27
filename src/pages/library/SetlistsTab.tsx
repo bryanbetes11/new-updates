@@ -1,6 +1,6 @@
-import { usePhoneLayout } from '../../hooks/usePhoneLayout';
+import { usePhoneLayout, useDesktopLayout, isDesktopLayout } from '../../hooks/usePhoneLayout';
 import { PhonePicker, PhoneSelection, PhoneToolbar } from '../../components/PhoneToolbar';
-import { useCallback, useEffect, useLayoutEffect, useState, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState, useRef, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { relativeEventDay } from '../../lib/workflowDates';
 import { format, parseISO } from 'date-fns';
@@ -29,6 +29,11 @@ import { filterSetlistsBySearch } from '../../lib/setlistSearch';
 import { buildSongUsages, type SongUsageSummary } from '../../lib/songUsage';
 import { normalizeSongTitle, sanitizeSongTitle } from '../../lib/songTitle';
 import { getEffectiveSongLyrics, getSongLyricsSource } from '../../lib/songLyrics';
+
+function LibraryResults({ children, reader }: { children: ReactNode; reader: ReactNode }) {
+  if (reader === false) return <>{children}</>;
+  return <div className={reader ? "desktop-reading-layout" : undefined}>{children}{reader}</div>;
+}
 
 interface SetlistWithEvent {
   id: string;
@@ -204,6 +209,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
   const [songLeaderMap, setSongLeaderMap] = useState<Record<string, string>>({});
   const [songLeaderAvatarMap, setSongLeaderAvatarMap] = useState<Record<string, { avatarUrl: string | null; firstName: string; lastName: string }>>({});
   const phone = usePhoneLayout();
+  const desktop = useDesktopLayout();
   const isSongsOnly = fixedView === 'songs';
   const [showSongResults, setShowSongResults] = useState((fixedView || initialView) === 'songs');
   const [selectedSetlists, setSelectedSetlists] = useState<Set<string>>(new Set());
@@ -218,6 +224,8 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
   const [activeFilter, setActiveFilter] = useState<'all' | 'safe' | 'not_ready' | 'never_used'>('all');
   const [songPage, setSongPage] = useState({ resultKey: '', limit: SONG_PAGE_SIZE });
   const [setlistPage, setSetlistPage] = useState({ resultKey: '', limit: SETLIST_PAGE_SIZE });
+  const readerRef = useRef<HTMLElement>(null);
+  const readerLauncher = useRef<HTMLButtonElement | null>(null);
   const [selectedChartSong, setSelectedChartSong] = useState<SongUsage | null>(null);
   const [songViewerTab, setSongViewerTab] = useState<SongViewerTab>('lyrics');
   const [editingLibrarySong, setEditingLibrarySong] = useState<SongUsage | null>(null);
@@ -424,7 +432,36 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
     if (latestSong && latestSong !== selectedChartSong) setSelectedChartSong(latestSong);
   }, [selectedChartSong?.id, songUsages]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const openSongViewer = (song: SongUsage, initialTab: SongViewerTab = 'lyrics') => {
+  useLayoutEffect(() => {
+    if (!desktop || !selectedChartSong?.id) {
+      if (desktop && readerLauncher.current?.isConnected) readerLauncher.current.focus();
+      readerLauncher.current = null;
+      return;
+    }
+    const reader = readerRef.current;
+    if (!reader) return;
+    reader.focus({ preventScroll: true });
+    if (reader.getBoundingClientRect().top > window.innerHeight - 420) {
+      reader.scrollIntoView({ block: 'start' });
+    }
+
+    // The controls above the list can wrap. Fit the pane below them until it
+    // sticks to the header, without resizing the list as the reader grows.
+    const fitReader = () => {
+      const top = Math.max(reader.getBoundingClientRect().top, parseFloat(getComputedStyle(reader).top) || 0);
+      reader.style.setProperty('--reader-top', Math.ceil(top) + 'px');
+    };
+    fitReader();
+    window.addEventListener('scroll', fitReader, { passive: true });
+    window.addEventListener('resize', fitReader);
+    return () => {
+      window.removeEventListener('scroll', fitReader);
+      window.removeEventListener('resize', fitReader);
+    };
+  }, [desktop, selectedChartSong?.id]);
+
+  const openSongViewer = (song: SongUsage, initialTab: SongViewerTab = 'lyrics', launcher?: HTMLButtonElement) => {
+    if (desktop) readerLauncher.current = launcher ?? null;
     setSongViewerTab(initialTab);
     setSelectedChartSong(song);
     if (!openChartStorageKey) return;
@@ -1447,18 +1484,8 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
   const selectedSongLyrics = getEffectiveSongLyrics(selectedChartSong);
   const selectedSongLyricsSource = getSongLyricsSource(selectedChartSong);
 
-  const songDetailsModal = (
-    <Modal
-      open={selectedChartSong !== null}
-      onClose={closeChartSong}
-      title="Song Details"
-      size="lg"
-      instantOpen={false}
-      hideHeader
-      bodyClassName="!overflow-hidden !p-0"
-    >
-      {selectedChartSong && (
-        <div className="flex h-[70vh] min-h-0 flex-col overflow-hidden text-gray-950 dark:text-white">
+  const songContent = selectedChartSong && (
+    <div className="flex h-[70vh] min-h-0 flex-col overflow-hidden text-gray-950 dark:text-white">
           <div className="flex items-start gap-3 border-b border-black/[0.06] bg-gradient-to-r from-emerald-50 via-white to-white px-5 py-4 dark:border-white/[0.08] dark:from-emerald-500/10 dark:via-white/[0.03] dark:to-transparent">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-500 text-white shadow-lg shadow-emerald-500/25">
               <Music2 className="h-5 w-5" />
@@ -1532,7 +1559,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
                     {selectedSongLyrics}
                   </article>
                 ) : (
-                  <div className="flex min-h-[28rem] items-center justify-center px-5 py-8 text-center">
+                  <div className="song-lyrics-empty flex min-h-[28rem] items-center justify-center px-5 py-8 text-center">
                     <div className="max-w-sm">
                       <FileText className="mx-auto h-8 w-8 text-gray-400 dark:text-white/35" />
                       <p className="mt-3 text-lg font-black text-gray-800 dark:text-white/80">No lyrics saved yet</p>
@@ -1563,7 +1590,20 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
             </div>
           )}
         </div>
-      )}
+  );
+  const songDetails = desktop ? (
+    songContent && <aside aria-label="Song details" className="desktop-song-reader" tabIndex={-1} ref={readerRef}>{songContent}</aside>
+  ) : (
+    <Modal
+      open={selectedChartSong !== null}
+      onClose={closeChartSong}
+      title="Song Details"
+      size="lg"
+      instantOpen={false}
+      hideHeader
+      bodyClassName="!overflow-hidden !p-0"
+    >
+      {songContent}
     </Modal>
   );
 
@@ -1644,7 +1684,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
             ) : (
               <>
                 <motion.div
-                  initial={{ opacity: 0, y: 6 }}
+                  initial={isDesktopLayout() ? false : { opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
                   className="flex flex-col gap-2 sm:flex-row sm:items-center"
@@ -1757,9 +1797,10 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
             )}
 
             {/* ── Setlist rows ── */}
+            <LibraryResults reader={desktop && songDetails}>
             <motion.div
               variants={containerVariants}
-              initial={usesSessionLists() ? false : "hidden"}
+              initial={desktop || usesSessionLists() ? false : "hidden"}
               animate="show"
               className="desktop-sets-list overflow-hidden border-y border-gray-200 dark:border-white/[0.08]"
             >
@@ -1897,10 +1938,10 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
                               const displayKey = ss.performed_key || ss.songs?.song_key || '';
                               const keyChanged = ss.performed_key && ss.songs?.song_key && ss.performed_key !== ss.songs.song_key;
                               return (
-		                                <button aria-haspopup="dialog"
+		                                <button aria-haspopup={desktop ? undefined : 'dialog'}
 		                                  key={ss.id}
 		                                  type="button"
-		                                  onClick={() => songUsage && openSongViewer(songUsage, 'lyrics')}
+		                                  onClick={e => songUsage && openSongViewer(songUsage, 'lyrics', e.currentTarget)}
 		                                  disabled={!songUsage}
 		                                  aria-label={`Open lyrics and chord chart for ${ss.songs?.title || 'song'}`}
 		                                  className="group/song flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-black/[0.025] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400/70 disabled:cursor-default dark:hover:bg-white/[0.045]"
@@ -1946,6 +1987,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
                 );
               })}
             </motion.div>
+            </LibraryResults>
 
             {remainingSetlistCount > 0 && (
               <div className="flex flex-col items-center gap-2 pt-1">
@@ -2073,7 +2115,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
             )}
           </div>
         </Modal>
-        {songDetailsModal}
+        {!desktop && songDetails}
       </div>
     );
   }
@@ -2132,7 +2174,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
         <>
           {/* ── Filter pills ── */}
           <motion.div
-            initial={{ opacity: 0, y: 8 }}
+            initial={isDesktopLayout() ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
             className="flex items-start gap-2 sm:items-center"
@@ -2140,7 +2182,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
             <div className="-mb-1 flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Song availability filters">
               {[
                 { id: 'all' as const, label: 'All', count: songUsages.length },
-                { id: 'safe' as const, label: 'Safe', count: safeCount },
+                { id: 'safe' as const, label: desktop ? 'Ready to use' : 'Safe', count: safeCount },
                 { id: 'not_ready' as const, label: 'Not Ready', count: notReadyCount },
                 { id: 'never_used' as const, label: 'Never Used', count: neverUsed },
               ].map(filter => {
@@ -2156,8 +2198,8 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
               )}
             </div>
             {canManageSongLibrary && (
-              <button type="button" onClick={() => chartFileRef.current?.click()} disabled={chartImportPreparing || chartImportSaving} aria-label={chartImportPreparing ? 'Reading chart files' : 'Import SongBookPro charts'} title="Import SongBookPro charts" className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-black transition hover:bg-emerald-400 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 disabled:cursor-not-allowed disabled:opacity-60">
-                <Plus className="h-5 w-5" aria-hidden="true" />
+              <button type="button" onClick={() => chartFileRef.current?.click()} disabled={chartImportPreparing || chartImportSaving} aria-label={chartImportPreparing ? 'Reading chart files' : 'Import SongBookPro charts'} title="Import SongBookPro charts" className="chart-import-button inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-black transition hover:bg-emerald-400 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 disabled:cursor-not-allowed disabled:opacity-60">
+                {desktop ? <><Upload className="h-4 w-4" aria-hidden />Import charts</> : <Plus className="h-5 w-5" aria-hidden="true" />}
               </button>
             )}
           </motion.div>
@@ -2187,7 +2229,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
 
           {/* ── Search bar ── */}
           <motion.div
-            initial={{ opacity: 0, y: 6 }}
+            initial={isDesktopLayout() ? false : { opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, delay: 0.05, ease: [0.16, 1, 0.3, 1] }}
             className="flex items-center gap-2"
@@ -2219,13 +2261,14 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
                 }
               }}
               aria-label={selectModeSongs ? 'Exit selection mode' : 'Select songs'}
-              className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 active:scale-[0.97] ${
+              className={`song-select-action inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 active:scale-[0.97] ${
                 selectModeSongs
                   ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/[0.12] dark:text-emerald-300'
                   : 'border-black/[0.06] bg-white/70 text-gray-600 hover:bg-white dark:border-white/[0.07] dark:bg-white/[0.04] dark:text-white/55 dark:hover:bg-white/[0.07]'
               }`}
             >
               {selectModeSongs ? <X className="h-4 w-4" /> : <CheckSquare className="h-4 w-4" />}
+              {desktop && (selectModeSongs ? 'Done' : 'Select')}
             </button>
           </motion.div>
 
@@ -2268,8 +2311,9 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
       )}
 
       {/* ── Song list ── */}
+      <LibraryResults reader={desktop && songDetails}>
       <motion.div
-        initial={{ opacity: 0, y: 8 }}
+        initial={isDesktopLayout() ? false : { opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
         className="desktop-songs-list divide-y divide-gray-200 dark:divide-white/[0.07]"
@@ -2296,9 +2340,10 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
                         : <Square className="h-4 w-4 text-gray-300 dark:text-white/20 hover:text-gray-400 dark:hover:text-white/35 transition-colors" />}
                     </button>
                   )}
-                  <button aria-haspopup={selectModeSongs ? undefined : "dialog"}
+                  <button aria-haspopup={selectModeSongs || desktop ? undefined : "dialog"}
+                    aria-current={desktop && selectedChartSong?.id === song.id ? "true" : undefined}
                     type="button"
-                    onClick={() => selectModeSongs ? toggleSong(song.id) : openSongViewer(song, 'lyrics')}
+                    onClick={e => selectModeSongs ? toggleSong(song.id) : openSongViewer(song, 'lyrics', e.currentTarget)}
                     aria-label={selectModeSongs ? `${selectedSongs.has(song.id) ? 'Deselect' : 'Select'} ${song.title}` : `Open lyrics and chord chart for ${song.title}`}
                     className="group/song flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
                   >
@@ -2333,7 +2378,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
                       {song.last_used_date ? (
                         <><Clock className="h-3 w-3" />{format(parseISO(song.last_used_date), 'MMM d, yyyy')}</>
                       ) : (
-                        <span className="text-gray-300 dark:text-white/30">Never</span>
+                        <span className="text-gray-300 dark:text-white/30">{desktop ? 'Never used' : 'Never'}</span>
                       )}
                     </span>
                   </button>
@@ -2384,6 +2429,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
           </>
         )}
       </motion.div>
+      </LibraryResults>
 
       {remainingSongCount > 0 && (
         <div className="flex flex-col items-center gap-2 pt-1">
@@ -2948,7 +2994,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
         </div>
       </Modal>
 
-      {songDetailsModal}
+      {!desktop && songDetails}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { isDesktopLayout } from '../hooks/usePhoneLayout';
 import { useEffect, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { motion } from 'framer-motion';
@@ -434,7 +435,7 @@ export function Requests({ embedded }: RequestsProps = {}) {
 
         {requests.length === 0 ? (
           <motion.div
-            initial={{ opacity: 0, y: 8 }}
+            initial={isDesktopLayout() ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
             className="rounded-3xl bg-white dark:bg-white/[0.025] border border-gray-200/80 dark:border-white/[0.06] p-12 text-center"
@@ -451,7 +452,7 @@ export function Requests({ embedded }: RequestsProps = {}) {
           </motion.div>
         ) : (
           <motion.div
-            initial="hidden"
+            initial={isDesktopLayout() ? false : "hidden"}
             animate="show"
             variants={{ hidden: {}, show: { transition: { staggerChildren: 0.05 } } }}
             className="space-y-2.5"

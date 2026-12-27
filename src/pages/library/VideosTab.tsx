@@ -1,4 +1,4 @@
-import { usePhoneLayout } from '../../hooks/usePhoneLayout';
+import { usePhoneLayout, isDesktopLayout } from '../../hooks/usePhoneLayout';
 import { PhonePicker, PhoneToolbar } from '../../components/PhoneToolbar';
 import { usesSessionLists } from '../../lib/nativePlatform';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -756,7 +756,7 @@ export function VideosTab() {
       ) : (
         <>
           <motion.div
-            initial={{ opacity: 0, y: 8 }}
+            initial={isDesktopLayout() ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
             className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
@@ -812,7 +812,7 @@ export function VideosTab() {
 
           {/* ── Toolbar ───────────────────────────────────── */}
           <motion.div
-            initial={{ opacity: 0, y: 8 }}
+            initial={isDesktopLayout() ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
             className="flex flex-col gap-2 sm:flex-row"
@@ -856,7 +856,7 @@ export function VideosTab() {
         <>
           <motion.div
             variants={containerVariants}
-            initial="hidden"
+            initial={isDesktopLayout() ? false : "hidden"}
             animate="show"
             className={`grid ${showSets ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-2'} gap-2.5 overflow-visible md:gap-4 lg:grid-cols-3`}
           >

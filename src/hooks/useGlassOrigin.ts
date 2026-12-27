@@ -1,3 +1,4 @@
+import { isDesktopLayout } from './usePhoneLayout';
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { usePresence } from 'framer-motion';
 
@@ -17,7 +18,7 @@ export function captureGlassOrigin(event: MouseEvent) {
 export function rememberGlassOrigin(element: HTMLElement | null) {
   window.clearTimeout(expiry);
   launch = undefined;
-  if (!element || element.matches(':disabled, [aria-disabled="true"]')) return;
+  if (isDesktopLayout() || !element || element.matches(':disabled, [aria-disabled="true"]')) return;
   const rect = element.getBoundingClientRect();
   if (!rect.width || !rect.height) return;
   const radius = Math.min(parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0, rect.height / 2, rect.width / 2);
@@ -28,14 +29,14 @@ export function rememberGlassOrigin(element: HTMLElement | null) {
 
 export const glassExitMs = 250;
 export function glassExitDuration() {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : glassExitMs;
+  return isDesktopLayout() || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : glassExitMs;
 }
 
 export function useGlassOrigin(ref: RefObject<HTMLElement>, phase?: 'open' | 'closing') {
   const source = useRef<Origin>();
   useLayoutEffect(() => {
     const panel = ref.current;
-    if (!phase || !panel) {
+    if (isDesktopLayout() || !phase || !panel) {
       source.current = undefined;
       return;
     }

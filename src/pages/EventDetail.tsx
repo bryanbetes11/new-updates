@@ -1,3 +1,4 @@
+import { isDesktopLayout } from '../hooks/usePhoneLayout';
 import { GlassMotionPanel } from '../components/GlassMotionPanel';
 import { SetlistBuilderPage } from '../components/SetlistBuilderPage';
 import { nativeBackHandlers } from '../lib/nativeBack';
@@ -159,7 +160,7 @@ function getManilaEventDateTime(eventDate: string, timeValue: string) {
   return new Date(`${eventDate}T${timeValue}+08:00`);
 }
 
-const blurUp = (delay = 0) => ({
+const blurUp = (delay = 0) => isDesktopLayout() ? {} : ({
   initial: { opacity: 0, y: 22, filter: 'blur(10px)' },
   animate: { opacity: 1, y: 0, filter: 'blur(0px)' },
   transition: { duration: 0.85, delay, ease: [0.16, 1, 0.3, 1] as [number, number, number, number] },
@@ -611,7 +612,7 @@ function getEventReturnRoute(state: unknown) {
 
 const eventChatEnabled = MESSENGER_ENABLED;
 
-export function EventDetail({ inDialog = false }: { inDialog?: boolean }) {
+export function EventDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const location = useLocation();
@@ -620,7 +621,8 @@ export function EventDetail({ inDialog = false }: { inDialog?: boolean }) {
   }, [location.state, navigate]);
   const returnRouteRef = useRef(getEventReturnRoute(location.state));
   const eventReturnRoute = returnRouteRef.current;
-  const eventBackLabel = eventReturnRoute.startsWith('/my-assignments')
+  const eventBackLabel = eventReturnRoute.startsWith('/dashboard') ? 'Back to Home'
+    : eventReturnRoute.startsWith('/my-assignments')
     ? 'Back to assignments'
     : eventReturnRoute.startsWith('/leadership/setlists')
       ? 'Back to setlist deadlines'
@@ -2452,21 +2454,18 @@ export function EventDetail({ inDialog = false }: { inDialog?: boolean }) {
     setSetlistBuilderDragIndex(null);
     setSetlistBuilderActive(true);
     setShowSetlist(true);
-    if (inDialog) return;
     const params = new URLSearchParams(location.search);
     params.set('view', 'setlist');
-    navigateWithinEvent({ pathname: location.pathname, search: params.toString() });
+    navigateWithinEvent({ pathname: location.pathname, search: params.toString() }, { replace: isDesktopLayout() });
   };
 
   const closeSetlistBuilder = (force = false) => {
     if (savingSetlistBuilder && !force) return;
     setShowSetlist(false);
     setSetlistBuilderActive(false);
-    if (!inDialog) {
-      const params = new URLSearchParams(location.search);
-      params.delete('view');
-      navigateWithinEvent({ pathname: location.pathname, search: params.toString() }, { replace: true });
-    }
+    const params = new URLSearchParams(location.search);
+    params.delete('view');
+    navigateWithinEvent({ pathname: location.pathname, search: params.toString() }, { replace: true });
     setSetlistBuilderSongs([]);
     setSetlistBuilderDragIndex(null);
     setSongSearch('');
@@ -4827,6 +4826,10 @@ const openLyricsModal = (ss: SetlistSong) => {
   const heroActionTone = 'border-[#cfd1dc] bg-white/75 text-[#474a65] hover:bg-white hover:text-[#25283e] focus-visible:ring-emerald-500 dark:border-white/[0.1] dark:bg-white/[0.08] dark:text-white/75 dark:hover:bg-white/[0.14] dark:hover:text-white dark:focus-visible:ring-white/80';
 
   const goBack = () => {
+    if (isDesktopLayout()) {
+      if (location.state?.fromList) return navigate(-1);
+      return navigate(eventReturnRoute, { replace: true });
+    }
     setIsLeaving(true);
     setTimeout(() => navigate(eventReturnRoute), 300);
   };
@@ -4844,7 +4847,7 @@ const openLyricsModal = (ss: SetlistSong) => {
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_18%,rgba(255,255,255,0.055),transparent_30%),linear-gradient(180deg,rgba(5,5,5,0.2),#050505_82%)]" />
       </div>
 
-      {!inDialog && <button
+      <button
         type="button"
         onClick={goBack}
         className="absolute left-4 top-[calc(env(safe-area-inset-top)+1rem)] z-20 inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.09] bg-white/[0.05] text-white/70 backdrop-blur-xl transition-colors hover:bg-white/[0.1] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 sm:left-6 lg:left-10 lg:top-10"
@@ -4852,7 +4855,7 @@ const openLyricsModal = (ss: SetlistSong) => {
         title={eventBackLabel}
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-      </button>}
+      </button>
 
       <div className="relative z-10 mx-auto w-full max-w-2xl text-center">
         <EventArtwork
@@ -4964,7 +4967,7 @@ const openLyricsModal = (ss: SetlistSong) => {
     : null;
 
   return (
-    <div className={`event-detail-theme page-container page-bottom-pad relative isolate ${inDialog ? 'min-h-0' : 'min-h-screen'} overflow-x-clip bg-[#f6f8fb] dark:bg-[#050505]`}>
+    <div className={`event-detail-theme page-container page-bottom-pad relative isolate min-h-screen overflow-x-clip bg-[#f6f8fb] dark:bg-[#050505]`}>
       <div
         aria-hidden={!showMobileEventHeader}
         className={`event-detail-mobile-header fixed inset-x-0 z-30 flex items-center gap-3 border-b border-[#d3d4dd] bg-[#f8f8fa] px-4 py-2.5 transition-opacity duration-200 motion-reduce:transition-none dark:border-white/[0.08] dark:bg-[#050505] lg:hidden ${showMobileEventHeader ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'}`}
@@ -4980,11 +4983,11 @@ const openLyricsModal = (ss: SetlistSong) => {
         </div>
       </div>
       <motion.div
-        animate={isLeaving ? { opacity: 0, y: -12, filter: 'blur(8px)' } : { opacity: 1, y: 0, filter: 'blur(0px)' }}
+        animate={isDesktopLayout() ? undefined : isLeaving ? { opacity: 0, y: -12, filter: 'blur(8px)' } : { opacity: 1, y: 0, filter: 'blur(0px)' }}
         transition={{ duration: 0.28, ease: [0.4, 0, 1, 1] }}
         className={assignmentDetailsBlocked
           ? 'relative z-10 w-full'
-          : `relative z-10 mx-auto w-full max-w-2xl space-y-4 px-4 pt-0 sm:px-6 md:max-w-none md:px-8 lg:max-w-6xl xl:max-w-[1560px] ${inDialog ? 'sm:pt-0 lg:pt-0' : 'sm:pt-5 lg:pt-12'}`}
+          : `relative z-10 mx-auto w-full max-w-2xl space-y-4 px-4 pt-0 sm:px-6 md:max-w-none md:px-8 lg:max-w-6xl xl:max-w-[1560px] sm:pt-5 lg:pt-12`}
       >
         {fullScreenAssignmentGate}
 
@@ -5051,21 +5054,22 @@ const openLyricsModal = (ss: SetlistSong) => {
             <div className="absolute -bottom-24 right-[-8rem] h-52 w-[19rem] -rotate-[14deg] rounded-[48%] bg-[#f8f8fa] blur-[20px] dark:bg-[#050505]" />
           </div>
           <div className="relative">
-            {!inDialog && <button
+            <button
               onClick={goBack}
-              className="absolute left-0 top-1 z-20 inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#d3d4dd] bg-white/80 text-[#474a65] backdrop-blur-md transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 active:scale-95 dark:border-white/10 dark:bg-black/35 dark:text-white/85 dark:shadow-lg dark:shadow-black/25 dark:hover:bg-black/50 dark:hover:text-white dark:focus-visible:ring-white/80 lg:top-8"
+              className="event-back-link absolute left-0 top-1 z-20 inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#d3d4dd] bg-white/80 text-[#474a65] backdrop-blur-md transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 active:scale-95 dark:border-white/10 dark:bg-black/35 dark:text-white/85 dark:shadow-lg dark:shadow-black/25 dark:hover:bg-black/50 dark:hover:text-white dark:focus-visible:ring-white/80 lg:top-8"
               title={eventBackLabel}
               aria-label={eventBackLabel}
             >
               <ArrowLeft className="h-4 w-4" />
-            </button>}
-            <div className={`relative z-10 pt-3 lg:flex lg:items-end lg:gap-10 xl:gap-12 ${inDialog ? 'lg:pt-2' : 'lg:pl-14 lg:pt-8'}`}>
+              <span className="hidden lg:inline">{eventBackLabel}</span>
+            </button>
+            <div className={`relative z-10 pt-3 lg:flex lg:items-end lg:gap-10 xl:gap-12 lg:pl-14 lg:pt-8`}>
               <EventArtwork
                 eventType={event.event_type}
                 title={event.title}
                 songs={eventDetailArtworkSongs}
                 onArtworkUrlsChange={syncEventArtworkUrls}
-                className="mx-auto h-56 w-56 shrink-0 rounded-md sm:h-60 sm:w-60 lg:mx-0 lg:h-64 lg:w-64 xl:h-72 xl:w-72 dark:shadow-[0_22px_60px_-30px_rgba(0,0,0,0.9)]"
+                className="event-summary-artwork mx-auto h-56 w-56 shrink-0 rounded-md sm:h-60 sm:w-60 lg:mx-0 lg:h-64 lg:w-64 xl:h-72 xl:w-72 dark:shadow-[0_22px_60px_-30px_rgba(0,0,0,0.9)]"
               />
 
               <div ref={mobileHeroTitleRef} className="mt-6 min-w-0 lg:mt-0 lg:flex lg:flex-1 lg:flex-col lg:pb-5">
@@ -5342,7 +5346,7 @@ const openLyricsModal = (ss: SetlistSong) => {
           ))}
         </div>
 
-        <div id="event-panel-attendance" role="tabpanel" aria-labelledby="event-tab-attendance" hidden={activeEventTab !== 'attendance'} className={`pt-4 ${inDialog ? '!mt-0' : ''}`}>
+        <div id="event-panel-attendance" role="tabpanel" aria-labelledby="event-tab-attendance" hidden={activeEventTab !== 'attendance'} className="pt-4">
 
         {(() => {
           const attendanceStatus = getAttendanceStatus();
@@ -5522,7 +5526,7 @@ const openLyricsModal = (ss: SetlistSong) => {
         })()}
         </div>
 
-        <div id="event-panel-setlist" role="tabpanel" aria-labelledby="event-tab-setlist" hidden={activeEventTab !== 'setlist'} className={`pt-4 ${inDialog ? '!mt-0' : ''}`}>
+        <div id="event-panel-setlist" role="tabpanel" aria-labelledby="event-tab-setlist" hidden={activeEventTab !== 'setlist'} className="pt-4">
         {linkedServiceEvent && (
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-500/10 px-3.5 py-3 text-xs text-emerald-800 dark:text-emerald-200">
             <span>Shared setlist with Sunday Service · {format(parseISO(linkedServiceEvent.event_date), 'MMM d')}. Songs, revisions and approval stay the same on both events.</span>
@@ -6920,7 +6924,7 @@ const openLyricsModal = (ss: SetlistSong) => {
         )}
 
         {!assignmentDetailsBlocked && (!postEventFeedbackOpen || showPastEventDetails) && activeEventTab === 'team' && (
-        <div id="event-panel-team" role="tabpanel" aria-labelledby="event-tab-team" className={`pt-4 ${inDialog ? '!mt-0' : ''}`}>
+        <div id="event-panel-team" role="tabpanel" aria-labelledby="event-tab-team" className="pt-4">
           <div>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <h2 className="flex min-w-0 items-center gap-2 text-lg font-black text-gray-900 dark:text-white">

@@ -1,3 +1,4 @@
+import { isDesktopLayout } from '../hooks/usePhoneLayout';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useLocation, type Location } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
@@ -462,7 +463,7 @@ function CommentItem({
   );
 }
 
-const blurUp = (delay = 0) => ({
+const blurUp = (delay = 0) => isDesktopLayout() ? {} : ({
   initial: { opacity: 0, y: 22, filter: 'blur(10px)' },
   animate: { opacity: 1, y: 0, filter: 'blur(0px)' },
   transition: { duration: 0.85, delay, ease: [0.16, 1, 0.3, 1] as [number, number, number, number] },
@@ -477,13 +478,14 @@ const blockItem: Variants = {
   visible: { opacity: 1, y: 0, filter: 'blur(0px)', transition: { duration: 0.65, ease: [0.16, 1, 0.3, 1] } },
 };
 
-export function AnnouncementDetail({ inDialog = false }: { inDialog?: boolean } = {}) {
+export function AnnouncementDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const location = useLocation();
   const smartBack = useSmartBack('/announcements');
   const backgroundLocation = (location.state as { backgroundLocation?: Location } | null)?.backgroundLocation;
   const returnToAnnouncements = () => {
+    if (isDesktopLayout() && location.state?.fromList) return navigate(-1);
     if (backgroundLocation && ['/announcements', '/dashboard'].includes(backgroundLocation.pathname)) {
       navigate(`${backgroundLocation.pathname}${backgroundLocation.search}${backgroundLocation.hash}`, { replace: true });
     } else {
@@ -900,6 +902,7 @@ export function AnnouncementDetail({ inDialog = false }: { inDialog?: boolean } 
   const PriorityIcon = pConfig.icon;
 
   const goBack = () => {
+    if (isDesktopLayout()) return returnToAnnouncements();
     setIsLeaving(true);
     setTimeout(returnToAnnouncements, 300);
   };
@@ -907,23 +910,23 @@ export function AnnouncementDetail({ inDialog = false }: { inDialog?: boolean } 
   return (
     <div className="page-container page-bottom-pad">
       <motion.div
-        animate={isLeaving ? { opacity: 0, y: -12, filter: 'blur(8px)' } : { opacity: 1, y: 0, filter: 'blur(0px)' }}
+        animate={isDesktopLayout() ? undefined : isLeaving ? { opacity: 0, y: -12, filter: 'blur(8px)' } : { opacity: 1, y: 0, filter: 'blur(0px)' }}
         transition={{ duration: 0.28, ease: [0.4, 0, 1, 1] }}
-        className="max-w-2xl lg:max-w-6xl xl:max-w-[1560px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 space-y-5"
+        className="announcement-reading-page max-w-2xl lg:max-w-6xl xl:max-w-[1560px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 space-y-5"
       >
 
         {/* ── Back ─────────────────────────────────────── */}
-        {!inDialog && <motion.button
+        <motion.button
           type="button"
-          initial={{ opacity: 0, x: -12 }}
+          initial={isDesktopLayout() ? false : { opacity: 0, x: -12 }}
           animate={isLeaving ? { opacity: 0, x: -12 } : { opacity: 1, x: 0 }}
           transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
           onClick={goBack}
           className="inline-flex h-11 items-center gap-1.5 rounded-full border border-black/[0.06] bg-white/70 pl-3 pr-4 text-[12px] font-semibold text-gray-600 backdrop-blur-md transition-colors hover:bg-white active:scale-[0.97] dark:border-white/[0.07] dark:bg-white/[0.04] dark:text-white/55 dark:hover:bg-white/[0.07]"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          Announcements
-        </motion.button>}
+          {isDesktopLayout() && backgroundLocation?.pathname === '/dashboard' ? 'Back to Home' : 'Announcements'}
+        </motion.button>
 
         {/* ── Hero Card ────────────────────────────────── */}
         <motion.div
@@ -1055,7 +1058,7 @@ export function AnnouncementDetail({ inDialog = false }: { inDialog?: boolean } 
           {/* Body */}
           <div className="relative px-5 sm:px-7 py-7">
             {blocks && blocks.length > 0 ? (
-              <motion.div className="space-y-5" variants={blockList} initial="hidden" animate="visible">
+              <motion.div className="space-y-5" variants={blockList} initial={isDesktopLayout() ? false : "hidden"} animate="visible">
                 {blocks.map((block, i) =>
                   block.type === 'text' ? (
                     <motion.div key={i} variants={blockItem} className="whitespace-pre-wrap text-[15px] leading-[1.8] text-gray-700 dark:text-white/70 sm:text-[16px]">
@@ -1069,7 +1072,7 @@ export function AnnouncementDetail({ inDialog = false }: { inDialog?: boolean } 
                 )}
               </motion.div>
             ) : (
-              <motion.div variants={blockList} initial="hidden" animate="visible">
+              <motion.div variants={blockList} initial={isDesktopLayout() ? false : "hidden"} animate="visible">
                 <motion.div variants={blockItem} className="whitespace-pre-wrap text-[15px] leading-[1.8] text-gray-700 dark:text-white/70 sm:text-[16px]">
                   <FormattedText text={announcement.content} />
                 </motion.div>
@@ -1088,7 +1091,7 @@ export function AnnouncementDetail({ inDialog = false }: { inDialog?: boolean } 
           <div className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-black/[0.06] dark:via-white/[0.12] to-transparent" />
 
           <div className="relative flex items-center gap-2.5 px-5 py-4 border-b border-black/[0.04] dark:border-white/[0.05]">
-            <span className="text-[10px] font-mono font-semibold tabular-nums text-gray-400/70 dark:text-white/25 tracking-widest">02</span>
+            <span className="lg:hidden text-[10px] font-mono font-semibold tabular-nums text-gray-400/70 dark:text-white/25 tracking-widest">02</span>
             <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-gray-500 dark:text-white/45 flex items-center gap-1.5">
               <MessageCircle className="h-3 w-3" /> Comments
             </span>
@@ -1103,7 +1106,7 @@ export function AnnouncementDetail({ inDialog = false }: { inDialog?: boolean } 
             <p className="relative px-5 py-12 text-center text-[13px] text-gray-400 dark:text-white/30">No comments yet. Be the first to comment.</p>
           ) : (
             <div className="relative">
-              <AnimatePresence initial={true}>
+              <AnimatePresence initial={!isDesktopLayout()}>
                 {rootComments.map((c, i) => (
                   <motion.div
                     key={c.id}

@@ -1,3 +1,4 @@
+import { useDesktopLayout } from '../hooks/usePhoneLayout';
 import { GlassMotionPanel } from './GlassMotionPanel';
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isDesktopApp } from '../lib/desktopPlatform';
@@ -287,6 +288,7 @@ export function Navigation({
   mobileChromeHidden = false,
 }: NavigationProps) {
   const navigate = useNavigate();
+  const desktop = useDesktopLayout();
   const location = useLocation();
   const {
     user,
@@ -910,7 +912,7 @@ export function Navigation({
       icon: SongsNavIcon,
     },
     {
-      title: "Sets",
+      title: "Setlists",
       caption: "Approved setlists",
       path: "/sets",
       icon: SetsNavIcon,
@@ -931,6 +933,10 @@ export function Navigation({
     : location.pathname.startsWith('/announcements/') ? 'Announcement'
     : location.pathname.startsWith('/messages/') ? 'Conversation'
     : location.pathname.startsWith('/dashboard') ? 'Home'
+    : location.pathname.startsWith('/my-assignments') ? 'My assignments'
+    : location.pathname.startsWith('/settings/notifications') ? 'Notification settings'
+    : location.pathname.startsWith('/notifications') ? 'Notifications'
+    : location.pathname.startsWith('/profile') ? 'Profile'
     : location.pathname.startsWith('/settings/privacy') ? 'Privacy & Account'
     : location.pathname.startsWith('/settings/sounds') ? 'Sound & Feedback'
     : [...sidebarMainItems, ...sidebarManagementItems, ...sidebarAdminItems].find((entry) => isActive(entry))?.label
@@ -1347,7 +1353,7 @@ export function Navigation({
                 : "border-transparent text-slate-600 hover:border-slate-200 hover:bg-white hover:text-slate-900 dark:text-white/58 dark:hover:border-white/[0.08] dark:hover:bg-white/[0.065] dark:hover:text-white"
             }`}
           >
-            {active && (
+            {active && !desktop && (
               <motion.div
                 layoutId="activeNavBg"
                 className="absolute inset-0 rounded-[0.8rem]"
@@ -1397,7 +1403,7 @@ export function Navigation({
                 : "border-transparent font-normal text-slate-600 hover:border-slate-200 hover:bg-white hover:text-slate-900 dark:text-white/62 dark:hover:border-white/[0.08] dark:hover:bg-white/[0.065] dark:hover:text-white"
         }`}
       >
-        {active && (
+        {active && !desktop && (
           <motion.div
             layoutId="activeNavBg"
             className="absolute inset-0 rounded-[0.8rem]"
@@ -1687,7 +1693,8 @@ export function Navigation({
       {/* ── Desktop top bar ── */}
       <div className="desktop-top-bar fixed top-0 right-0 z-50 hidden items-center gap-5 border-b border-slate-200 bg-white/95 px-6 text-slate-900 dark:border-white/[0.07] dark:text-white lg:flex" style={{ backgroundColor: theme === 'dark' ? '#050505' : '#f8f8fa' }}>
         <div className="desktop-page-heading min-w-0 shrink-0">
-          <span className="sr-only">ServeSync workspace</span>
+          <span className="desktop-org-name truncate">{organization?.name || 'ServeSync'}</span>
+          <ChevronRight aria-hidden className="h-4 w-4 shrink-0" />
           <span className="block truncate text-[17px] font-bold leading-tight">{desktopPageTitle}</span>
         </div>
 
@@ -2080,7 +2087,7 @@ export function Navigation({
       {/* ── Desktop sidebar ── */}
       <motion.aside
         animate={{ width: sidebarWidth }}
-        transition={{ duration: prefersReducedMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ duration: desktop || prefersReducedMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
         className="desktop-sidebar fixed left-0 z-40 hidden flex-col border-r border-slate-200 bg-[#f8fafc] dark:border-white/[0.09] dark:bg-[#101010] lg:flex"
         style={{ overflow: "visible" }}
       >
@@ -2098,7 +2105,7 @@ export function Navigation({
             </button>
             <motion.div
               key={collapsed ? "collapsed" : "expanded"}
-              initial={prefersReducedMotion ? false : { opacity: 0.45, x: collapsed ? 5 : -5 }}
+              initial={desktop || prefersReducedMotion ? false : { opacity: 0.45, x: collapsed ? 5 : -5 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: prefersReducedMotion ? 0 : 0.22, ease: "easeOut" }}
               className={`desktop-sidebar-scroll min-h-0 min-w-0 flex-1 ${collapsed ? "overflow-visible px-2 pb-2 pt-5" : "overflow-y-auto overscroll-y-contain touch-action-pan-y [-webkit-overflow-scrolling:touch] px-3 pb-3 pt-5 no-scrollbar"}`}

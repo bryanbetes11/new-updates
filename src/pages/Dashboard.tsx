@@ -1,3 +1,6 @@
+import { useDesktopListScroll, useDesktopListState } from '../hooks/useDesktopListState';
+import { DesktopAgenda } from '../components/DesktopAgenda';
+import { isDesktopLayout, useDesktopLayout } from '../hooks/usePhoneLayout';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { MESSENGER_ENABLED } from '../lib/features';
 import { createPortal } from 'react-dom';
@@ -450,6 +453,7 @@ export function Dashboard() {
 }
 
 function AccountDashboard() {
+  const desktop = useDesktopLayout();
   const { user, profile, offlineMode, isLeader, isOrgAdmin, isPlatformOwner, isProductionDirector, capabilities } = useAuth();
   const cacheScope = deviceCacheScope(user?.id, profile?.org_id);
   const listScope = listCacheScope(user?.id, profile?.org_id);
@@ -457,7 +461,7 @@ function AccountDashboard() {
   const { toast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
-  const openDesktopDetail = (path: string) => navigate(path, { state: { backgroundLocation: location } });
+  const openDesktopDetail = (path: string) => navigate(path, { state: { fromList: true, returnTo: '/dashboard', backgroundLocation: location } });
   const cachedDashboard = getDashboardSnapshot(dashboardKey);
   const hadCachedDashboardRef = useRef(Boolean(cachedDashboard));
   const [loading, setLoading] = useState(!cachedDashboard);
@@ -485,7 +489,8 @@ function AccountDashboard() {
   const [now, setNow] = useState(new Date());
   const [pullRefreshDistance, setPullRefreshDistance] = useState(0);
   const [isRefreshingApp, setIsRefreshingApp] = useState(false);
-  const [activeHubFilter, setActiveHubFilter] = useState<DashboardHubFilter>('all');
+  const [activeHubFilter, setActiveHubFilter] = useDesktopListState<DashboardHubFilter>('filter', 'all');
+  useDesktopListScroll(!loading);
   const [dashboardLoadIssues, setDashboardLoadIssues] = useState<Set<DashboardDataSection>>(() => new Set());
 
   useEffect(() => {
@@ -1311,7 +1316,7 @@ function AccountDashboard() {
       )}
       <motion.div
         variants={container}
-        initial="initial"
+        initial={isDesktopLayout() ? false : "initial"}
         animate="animate"
         className="dashboard-desktop-content relative mx-auto w-full max-w-2xl space-y-5 px-4 pt-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:space-y-6 sm:px-6 sm:pt-5 md:max-w-[860px] md:px-8 lg:max-w-6xl lg:pb-24 xl:max-w-[1560px]"
       >
@@ -1321,48 +1326,49 @@ function AccountDashboard() {
         <section className="desktop-home hidden lg:block" aria-label="Home workspace">
           <div className="desktop-home-intro">
             <div>
-              <p className="desktop-home-eyebrow">Your workspace</p>
+              <p className="desktop-home-eyebrow">{format(parseISO(todayKey), 'EEEE, MMMM d')}</p>
               <h1>{greeting}, {displayName}</h1>
-              <p className="desktop-home-subtitle">Your schedule, team, and ministry updates in one place.</p>
             </div>
-            <button type="button" className="desktop-home-primary" onClick={() => navigate('/events')}>View calendar <ChevronRight className="h-4 w-4" /></button>
+            <div className="desktop-home-actions">
+              <div className="desktop-home-filters" role="group" aria-label="Dashboard filters">
+                {hubFilters.map((filter) => <button key={filter.id} type="button" aria-pressed={activeHubFilter === filter.id} onClick={() => setActiveHubFilter(filter.id)}>{filter.label}</button>)}
+              </div>
+            </div>
           </div>
 
-          <div className="desktop-home-filters" role="group" aria-label="Dashboard filters">
-            {hubFilters.map((filter) => <button key={filter.id} type="button" aria-pressed={activeHubFilter === filter.id} onClick={() => setActiveHubFilter(filter.id)}>{filter.label}</button>)}
-          </div>
+          {desktop && (
+            <nav className="desktop-shortcuts" aria-label="Shortcuts">
+              {quickTiles.slice(0, 4).map(tile => (
+                <button type="button" key={tile.title} onClick={() => navigate(tile.path)}>
+                  <ShortcutArt icon={tile.icon} className="shortcut-art" />
+                  <span><strong>{tile.title}</strong><small>{tile.subtitle}</small></span>
+                </button>
+              ))}
+            </nav>
+          )}
 
-          <div className="desktop-home-metrics">
-            <button type="button" onClick={() => navigate('/events')}>
-              <span className="desktop-home-metric-icon blue"><Calendar className="h-5 w-5" /></span>
-              <span><strong>{filteredDisplayEvents.length}</strong><small>Upcoming Events</small></span>
-              <ChevronRight className="h-4 w-4 desktop-home-metric-arrow" />
-            </button>
-            <button type="button" onClick={() => navigate('/my-assignments')}>
-              <span className="desktop-home-metric-icon green"><Check className="h-5 w-5" /></span>
-              <span><strong>{filteredAssignments.length}</strong><small>My Assignments</small></span>
-              <ChevronRight className="h-4 w-4 desktop-home-metric-arrow" />
-            </button>
-            <button type="button" onClick={() => navigate('/my-assignments?status=pending')}>
-              <span className="desktop-home-metric-icon amber"><AlertCircle className="h-5 w-5" /></span>
-              <span><strong>{pendingAssignmentCount}</strong><small>Awaiting Response</small></span>
-              <ChevronRight className="h-4 w-4 desktop-home-metric-arrow" />
-            </button>
-          </div>
+          {desktop && filteredDisplayEvents.length > 0 && (
+            <DesktopAgenda key={activeHubFilter} today={todayKey} events={filteredDisplayEvents}
+              openEvent={id => openDesktopDetail(`/events/${id}`)} />
+          )}
 
           <div className="desktop-home-columns">
             <div className="desktop-home-main-column">
               <section className="desktop-home-section">
-                <div className="desktop-home-card-header"><div><p className="desktop-home-eyebrow">Schedule</p><h2>Upcoming Events</h2></div><button type="button" onClick={() => navigate('/events')}>View all <ChevronRight className="h-4 w-4" /></button></div>
+                <div className="desktop-home-card-header"><div><p className="desktop-home-eyebrow">Schedule</p><h2>Upcoming events</h2></div><button type="button" onClick={() => navigate('/events')}>View all <ChevronRight className="h-4 w-4" /></button></div>
                 <div className="desktop-home-card">
                 {dashboardUpcomingEvents.length > 0 ? <div className="desktop-home-event-list">
                   {dashboardUpcomingEvents.map((event) => {
                     const preparation = getPreparationForEvent(event);
-                    return <button aria-haspopup="dialog" type="button" key={event.id} onClick={() => openDesktopDetail(`/events/${event.id}`)} className="desktop-home-event">
+                    return <button type="button" key={event.id} onClick={() => openDesktopDetail(`/events/${event.id}`)} className="desktop-home-event">
                       <div className="desktop-home-date"><span>{format(parseISO(event.event_date), 'MMM')}</span><strong>{format(parseISO(event.event_date), 'd')}</strong><span>{format(parseISO(event.event_date), 'EEE')}</span></div>
                       <EventArtwork fallback={eventCover(event)} eventType={event.event_type} title={event.title} artworkUrls={eventArtworkMap[event.id] || []} songs={eventArtworkSongsMap[event.id] || []} className="h-12 w-12 shrink-0 rounded-lg" />
-                      <span className="desktop-home-event-info"><strong>{eventLeaderMap[event.id] || event.title}</strong><small>{event.event_type} · {event.start_time ? formatTime12Hour(event.start_time) : 'Time TBA'}{preparation ? ` · ${preparation.label}` : ''}</small></span>
-                      <span className={`desktop-home-status ${assignedEventIds.has(event.id) ? 'serving' : ''}`}>{assignedEventIds.has(event.id) ? 'Serving' : 'View details'}</span>
+                      <span className="desktop-home-event-info">
+                        <strong>{event.title || event.event_type}</strong>
+                        <small>{eventLeaderMap[event.id] || event.event_type}{preparation ? ` · ${preparation.label}` : ''}</small>
+                      </span>
+                      <span className="desktop-home-time">{event.start_time ? formatTime12Hour(event.start_time) : 'Time TBA'}</span>
+                      {assignedEventIds.has(event.id) && <span className="desktop-home-status serving">Serving</span>}
                       <ChevronRight className="h-4 w-4 desktop-home-row-arrow" />
                     </button>;
                   })}
@@ -1371,9 +1377,9 @@ function AccountDashboard() {
               </section>
 
               <section className="desktop-home-section">
-                <div className="desktop-home-card-header"><div><p className="desktop-home-eyebrow">Communication</p><h2>Recent Announcements</h2></div><button type="button" onClick={() => navigate('/announcements')}>View all <ChevronRight className="h-4 w-4" /></button></div>
+                <div className="desktop-home-card-header"><div><p className="desktop-home-eyebrow">Communication</p><h2>Recent announcements</h2></div><button type="button" onClick={() => navigate('/announcements')}>View all <ChevronRight className="h-4 w-4" /></button></div>
                 <div className="desktop-home-card">
-                {announcementRows.length > 0 ? <div className="desktop-home-plain-list">{announcementRows.map((announcement) => <button aria-haspopup="dialog" key={announcement.id} type="button" onClick={() => openDesktopDetail(`/announcements/${announcement.id}`)}><span className="desktop-home-list-icon"><Megaphone className="h-4 w-4" /></span><span className="desktop-home-list-copy"><strong>{announcement.title}</strong><small>{announcement.content}</small></span><span className="desktop-home-list-time">{formatDistanceToNow(parseISO(announcement.created_at), { addSuffix: true })}</span></button>)}</div> : <div className="desktop-home-empty"><Megaphone className="h-5 w-5" /><span>{dashboardLoadIssues.has('announcements') ? 'Announcements could not be loaded.' : 'No announcements match this view.'}</span><button aria-haspopup="dialog" type="button" onClick={dashboardLoadIssues.has('announcements') ? () => loadDashboardData() : () => navigate('/announcements')}>{dashboardLoadIssues.has('announcements') ? 'Try again' : 'Open announcements'}</button></div>}
+                {announcementRows.length > 0 ? <div className="desktop-home-plain-list">{announcementRows.map((announcement) => <button key={announcement.id} type="button" onClick={() => openDesktopDetail(`/announcements/${announcement.id}`)}><span className="desktop-home-list-icon"><Megaphone className="h-4 w-4" /></span><span className="desktop-home-list-copy"><strong>{announcement.title}</strong><small>{getAnnouncementPreview(announcement)}</small></span><span className="desktop-home-list-time">{formatDistanceToNow(parseISO(announcement.created_at), { addSuffix: true })}</span></button>)}</div> : <div className="desktop-home-empty"><Megaphone className="h-5 w-5" /><span>{dashboardLoadIssues.has('announcements') ? 'Announcements could not be loaded.' : 'No announcements match this view.'}</span><button type="button" onClick={dashboardLoadIssues.has('announcements') ? () => loadDashboardData() : () => navigate('/announcements')}>{dashboardLoadIssues.has('announcements') ? 'Try again' : 'Open announcements'}</button></div>}
                 </div>
               </section>
 
@@ -1392,19 +1398,20 @@ function AccountDashboard() {
             <aside className="desktop-home-side-column" aria-label="Your workspace details">
               <div className="desktop-home-side-panel">
               <div className="desktop-home-side-panel-heading">
-                <h2>For You</h2>
-                <p>Responses, assignments, and team updates.</p>
+                <h2>For you</h2>
               </div>
               <section className="desktop-home-section">
-                <div className="desktop-home-card-header"><div><p className="desktop-home-eyebrow">Next Steps</p><h2>Needs Your Attention</h2></div></div>
+                <div className="desktop-home-card-header"><div><p className="desktop-home-eyebrow">Next Steps</p><h2>Needs your attention</h2></div>
+                  {pendingAssignmentCount > 0 && <button type="button" onClick={() => navigate('/my-assignments?status=pending')}>{pendingAssignmentCount} pending <ChevronRight className="h-4 w-4" /></button>}
+                </div>
                 <div className="desktop-home-card">
-                {attentionItems.length > 0 ? <div className="desktop-home-compact-list">{attentionItems.map((attention) => <button aria-haspopup={attention.detailPath ? "dialog" : undefined} key={attention.id} type="button" onClick={() => attention.detailPath ? openDesktopDetail(attention.detailPath) : navigate(attention.path)}><span className="desktop-home-list-icon amber"><attention.icon className="h-4 w-4" /></span><span><strong>{attention.title}</strong><small>{attention.detail}</small></span><ChevronRight className="h-4 w-4" /></button>)}</div> : <div className="desktop-home-empty compact"><CheckCircle2 className="h-5 w-5" /><span>You're all caught up.</span></div>}
+                {attentionItems.length > 0 ? <div className="desktop-home-compact-list">{attentionItems.map((attention) => <button key={attention.id} type="button" onClick={() => attention.detailPath ? openDesktopDetail(attention.detailPath) : navigate(attention.path)}><span className="desktop-home-list-icon amber"><attention.icon className="h-4 w-4" /></span><span><strong>{attention.title}</strong><small>{attention.detail}</small></span><ChevronRight className="h-4 w-4" /></button>)}</div> : <div className="desktop-home-empty compact"><CheckCircle2 className="h-5 w-5" /><span>You're all caught up.</span></div>}
                 </div>
               </section>
               <section className="desktop-home-section">
-                <div className="desktop-home-card-header"><div><p className="desktop-home-eyebrow">For You</p><h2>My Assignments</h2></div><button type="button" onClick={() => navigate('/my-assignments')}>View all <ChevronRight className="h-4 w-4" /></button></div>
+                <div className="desktop-home-card-header"><div><p className="desktop-home-eyebrow">For You</p><h2>My assignments ({filteredAssignments.length})</h2></div><button type="button" onClick={() => navigate('/my-assignments')}>View all <ChevronRight className="h-4 w-4" /></button></div>
                 <div className="desktop-home-card">
-                {assignmentRows.length > 0 ? <div className="desktop-home-compact-list">{assignmentRows.map((assignment) => <button aria-haspopup="dialog" key={assignment.id} type="button" onClick={() => openDesktopDetail(`/events/${assignment.event_id}`)}><span className={`desktop-home-assignment-dot ${assignment.status}`} /><span><strong>{assignment.events?.title || 'Upcoming service'}</strong><small>{assignment.roles?.name || 'Team'}{assignment.events?.event_date ? ` · ${format(parseISO(assignment.events.event_date), 'MMM d')}` : ''}</small></span><ChevronRight className="h-4 w-4" /></button>)}</div> : <div className="desktop-home-empty compact"><CheckCircle2 className="h-5 w-5" /><span>{dashboardLoadIssues.has('assignments') ? 'Assignments could not be loaded.' : 'No current assignments.'}</span></div>}
+                {assignmentRows.length > 0 ? <div className="desktop-home-compact-list">{assignmentRows.map((assignment) => <button key={assignment.id} type="button" onClick={() => openDesktopDetail(`/events/${assignment.event_id}`)}><span className={`desktop-home-assignment-dot ${assignment.status}`} /><span><strong>{assignment.events?.title || 'Upcoming service'}</strong><small>{assignment.roles?.name || 'Team'}{assignment.events?.event_date ? ` · ${format(parseISO(assignment.events.event_date), 'MMM d')}` : ''}</small></span><ChevronRight className="h-4 w-4" /></button>)}</div> : <div className="desktop-home-empty compact"><CheckCircle2 className="h-5 w-5" /><span>{dashboardLoadIssues.has('assignments') ? 'Assignments could not be loaded.' : 'No current assignments.'}</span></div>}
                 </div>
               </section>
 
@@ -1413,7 +1420,7 @@ function AccountDashboard() {
                 <div className="desktop-home-card">
                 {reviewSets.length > 0 ? <div className="desktop-home-compact-list">{reviewSets.map((set) => {
                   const eventId = set.events?.id || set.event_id;
-                  return <button aria-haspopup={eventId ? "dialog" : undefined} key={set.id} type="button" onClick={() => eventId ? openDesktopDetail(`/events/${eventId}?tab=setlist`) : navigate('/leadership/setlists')}><span className="desktop-home-list-icon"><ListChecks className="h-4 w-4" /></span><span><strong>{set.events?.title || 'Submitted setlist'}</strong><small>{set.events?.event_date ? format(parseISO(set.events.event_date), 'MMM d, yyyy') : 'Ready for review'}</small></span><ChevronRight className="h-4 w-4" /></button>;
+                  return <button key={set.id} type="button" onClick={() => eventId ? openDesktopDetail(`/events/${eventId}?tab=setlist`) : navigate('/leadership/setlists')}><span className="desktop-home-list-icon"><ListChecks className="h-4 w-4" /></span><span><strong>{set.events?.title || 'Submitted setlist'}</strong><small>{set.events?.event_date ? format(parseISO(set.events.event_date), 'MMM d, yyyy') : 'Ready for review'}</small></span><ChevronRight className="h-4 w-4" /></button>;
                 })}</div> : <div className="desktop-home-empty compact"><AlertCircle className="h-5 w-5" /><span>Setlists could not be loaded.</span><button type="button" onClick={() => loadDashboardData()}>Try again</button></div>}
                 </div>
               </section>}
@@ -1421,7 +1428,7 @@ function AccountDashboard() {
               <section className="desktop-home-section">
                 <div className="desktop-home-card-header"><div><p className="desktop-home-eyebrow">Team</p><h2>Availability</h2></div><button type="button" onClick={() => navigate('/request-leave')}>Open <ChevronRight className="h-4 w-4" /></button></div>
                 <div className="desktop-home-card">
-                {teamAvailabilityRows.length > 0 ? <div className="desktop-home-compact-list">{teamAvailabilityRows.map((member) => <button aria-haspopup="dialog" key={member.id} type="button" onClick={() => setSelectedUnavailability(member)}><Avatar src={member.profiles?.avatar_url} firstName={member.profiles?.first_name || member.profiles?.nickname || 'Team'} lastName={member.profiles?.last_name} size="sm" /><span><strong>{`${member.profiles?.first_name || ''} ${member.profiles?.last_name || ''}`.trim() || member.profiles?.nickname || 'Team member'}</strong><small>{member.unavailable_date || member.start_date ? format(parseISO(member.unavailable_date || member.start_date || ''), 'MMM d') : 'Upcoming'}{member.reason ? ` · ${member.reason}` : ''}</small></span><ChevronRight className="h-4 w-4" /></button>)}</div> : <div className="desktop-home-empty compact"><CheckCircle2 className="h-5 w-5" /><span>{dashboardLoadIssues.has('availability') ? 'Availability could not be loaded.' : 'Everyone is currently available.'}</span></div>}
+                {teamAvailabilityRows.length > 0 ? <div className="desktop-home-compact-list">{teamAvailabilityRows.map((member) => <button key={member.id} type="button" onClick={() => setSelectedUnavailability(member)}><Avatar src={member.profiles?.avatar_url} firstName={member.profiles?.first_name || member.profiles?.nickname || 'Team'} lastName={member.profiles?.last_name} size="sm" /><span><strong>{`${member.profiles?.first_name || ''} ${member.profiles?.last_name || ''}`.trim() || member.profiles?.nickname || 'Team member'}</strong><small>{member.unavailable_date || member.start_date ? format(parseISO(member.unavailable_date || member.start_date || ''), 'MMM d') : 'Upcoming'}{member.reason ? ` · ${member.reason}` : ''}</small></span><ChevronRight className="h-4 w-4" /></button>)}</div> : <div className="desktop-home-empty compact"><CheckCircle2 className="h-5 w-5" /><span>{dashboardLoadIssues.has('availability') ? 'Availability could not be loaded.' : 'Everyone is currently available.'}</span></div>}
                 </div>
               </section>
 

@@ -49,7 +49,7 @@ html.dark [data-glass-panel], html [data-glass-panel][data-glass-dark] {
 }
 /* Reserve glass for the phone navigation bar. Keep dialogs opaque
    during the entire transition, including their scrolling action areas. */
-html[data-phone-layout] [data-glass-panel] {
+html:is([data-phone-layout], [data-desktop-layout]) [data-glass-panel] {
   --glass-base: #fff;
   --glass-shadow: rgb(0 0 0 / 14%);
   --modal-actions-bg: var(--glass-base);
@@ -59,22 +59,30 @@ html[data-phone-layout] [data-glass-panel] {
   border: 0;
   box-shadow: 0 8px 24px var(--glass-shadow);
 }
-html[data-phone-layout].dark [data-glass-panel],
-html[data-phone-layout] [data-glass-panel][data-glass-dark] {
+html:is([data-phone-layout], [data-desktop-layout]).dark [data-glass-panel],
+html:is([data-phone-layout], [data-desktop-layout]) [data-glass-panel][data-glass-dark] {
   --glass-base: #1c1c1e;
   --glass-shadow: rgb(0 0 0 / 24%);
 }
-html[data-phone-layout] [data-glass-panel]::before { content: none; }
-html[data-phone-layout] :is([data-glass-panel], [data-modal-footer], .glass-chat-backdrop, [data-glass-host] > .modal-backdrop),
-html[data-phone-layout] [class*="backdrop-blur"]:has(> [data-glass-panel]) {
+html:is([data-phone-layout], [data-desktop-layout]) [data-glass-panel]::before { content: none; }
+html:is([data-phone-layout], [data-desktop-layout]) :is([data-glass-panel], [data-modal-footer], .glass-chat-backdrop, [data-glass-host] > .modal-backdrop),
+html:is([data-phone-layout], [data-desktop-layout]) [class*="backdrop-blur"]:has(> [data-glass-panel]) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-html[data-phone-layout] :is([data-glass-host] > .modal-backdrop, .glass-chat-backdrop) {
+html:is([data-phone-layout], [data-desktop-layout]) :is([data-glass-host] > .modal-backdrop, .glass-chat-backdrop) {
   background: rgb(0 0 0 / 36%);
 }
-html[data-phone-layout].dark :is([data-glass-host] > .modal-backdrop, .glass-chat-backdrop) {
+html:is([data-phone-layout], [data-desktop-layout]).dark :is([data-glass-host] > .modal-backdrop, .glass-chat-backdrop) {
   background: rgb(0 0 0 / 58%);
+}
+
+html[data-desktop-layout] [data-glass-host] > .modal-dialog-viewport { border-radius: 14px; }
+html[data-desktop-layout] [data-glass-panel] {
+  box-shadow: 0 14px 45px var(--glass-shadow), 0 0 0 1px var(--glass-border);
+}
+html[data-desktop-layout] :is([data-glass-phase], [data-glass-phase][data-from-button] > *, [data-glass-host] .modal-backdrop) {
+  animation: none;
 }
 html[data-phone-layout] [data-glass-panel] button:is([aria-label="Close"], [aria-label="Back"], [aria-label="Close new message"]) {
   min-width: 44px;

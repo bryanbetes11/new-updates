@@ -25,7 +25,7 @@
 
 /* Use the lightweight finish for list rows, text actions and toolbar items.
    Backdrops, switch hit areas and buttons inside a shared pane stay clear. */
-:is(button, :where([role="button"], input[type="button"], input[type="submit"], input[type="reset"])):not(:where(
+:where(html:not([data-desktop-layout])) :is(button, :where([role="button"], input[type="button"], input[type="submit"], input[type="reset"])):not(:where(
   .glass-holder *, .search-controls *, .tool-scroll *, .conversation-row, .notification-row, .inset-0, .modal-backdrop,
   [role="switch"], [role="tab"], .sr-only, [aria-hidden="true"]
 )) {
@@ -35,30 +35,30 @@
 
 /* Independent glass controls. Never replace the background colour of an
    active filter, destructive action, or branded submit button. */
-:is(button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"], a[class*="btn-"]):is(
+:where(html:not([data-desktop-layout])) :is(button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"], a[class*="btn-"]):is(
   .glass-action, .rounded-full, .btn-primary, .btn-secondary, .btn-danger, .btn-ghost, .round-action,
   [aria-haspopup="dialog"], [aria-pressed], [type="submit"], [type="reset"], [type="button"]:has(> svg:only-child)
 ):not(:where(.glass-holder *, .search-controls *, .conversation-row, .inset-0, [role="tab"], [role="switch"])),
-[data-glass-panel] button:is([aria-label^="Close"], [aria-label^="Back"]):not(.inset-0),
-button[role="switch"] > span:first-child:has(> span.rounded-full),
-[role="tablist"],
-[role="tablist"] [role="tab"][aria-selected="true"],
-.library-selection {
+:where(html:not([data-desktop-layout])) [data-glass-panel] button:is([aria-label^="Close"], [aria-label^="Back"]):not(.inset-0),
+:where(html:not([data-desktop-layout])) button[role="switch"] > span:first-child:has(> span.rounded-full),
+:where(html:not([data-desktop-layout])) [role="tablist"],
+:where(html:not([data-desktop-layout])) [role="tablist"] [role="tab"][aria-selected="true"],
+:where(html:not([data-desktop-layout])) .library-selection {
   background-image: var(--control-tint);
   box-shadow: inset 0 1px 0 var(--control-edge), inset 0 0 0 .7px var(--control-rim),
     0 3px 8px -4px var(--control-shadow);
   -webkit-backdrop-filter: saturate(145%) blur(14px);
   backdrop-filter: saturate(145%) blur(14px) var(--ss-refraction, brightness(1));
 }
-button:is(.btn-primary, .btn-secondary, .btn-danger, .btn-ghost, [aria-pressed], [aria-haspopup="dialog"]):not(.glass-search) {
+:where(html:not([data-desktop-layout])) button:is(.btn-primary, .btn-secondary, .btn-danger, .btn-ghost, [aria-pressed], [aria-haspopup="dialog"]):not(.glass-search) {
   transition: scale 320ms cubic-bezier(.2,1.55,.4,1), filter 160ms ease, background-color 180ms ease;
 }
 /* A built-in border already gives these buttons a rim. */
-button.border:is(.glass-action, .rounded-full, [aria-pressed], [aria-haspopup="dialog"]) {
+:where(html:not([data-desktop-layout])) button.border:is(.glass-action, .rounded-full, [aria-pressed], [aria-haspopup="dialog"]) {
   box-shadow: inset 0 -1px 2px rgb(10 16 30 / 5%), 0 3px 8px -5px var(--control-shadow);
 }
-button:is(.btn-primary, .btn-secondary, .btn-danger, .round-action, .glass-action),
-[data-glass-panel] button:is([aria-label="Close"], [aria-label="Back"], [aria-label="Close notifications"], [aria-label="Close new message"], [aria-label="Back to previous page"]) {
+:where(html:not([data-desktop-layout])) button:is(.btn-primary, .btn-secondary, .btn-danger, .round-action, .glass-action),
+:where(html:not([data-desktop-layout])) [data-glass-panel] button:is([aria-label="Close"], [aria-label="Back"], [aria-label="Close notifications"], [aria-label="Close new message"], [aria-label="Back to previous page"]) {
   border-radius: 999px;
 }
 [data-glass-panel] button:is([aria-label="Close"], [aria-label="Back"], [aria-label="Close notifications"], [aria-label="Close new message"], [aria-label="Back to previous page"]) {
@@ -68,9 +68,9 @@ button:is(.btn-primary, .btn-secondary, .btn-danger, .round-action, .glass-actio
   place-items: center;
   color: inherit;
 }
-button.btn-secondary { background-color: rgb(255 255 255 / 64%); }
-.dark button.btn-secondary { background-color: rgb(180 195 220 / 10%); }
-button.glass-action, .desktop-video-filters button, button[aria-pressed].rounded-full {
+:where(html:not([data-desktop-layout])) button.btn-secondary { background-color: rgb(255 255 255 / 64%); }
+.dark:where(:not([data-desktop-layout])) button.btn-secondary { background-color: rgb(180 195 220 / 10%); }
+:where(html:not([data-desktop-layout])) button.glass-action, :where(html:not([data-desktop-layout])) .desktop-video-filters button, :where(html:not([data-desktop-layout])) button[aria-pressed].rounded-full {
   background-image: var(--control-tint);
   box-shadow: inset 0 1px 1px var(--control-edge), inset 0 -1px 3px rgb(14 30 42 / 10%),
     inset 0 0 0 .75px var(--control-rim), 0 3px 9px -5px var(--control-shadow);
@@ -81,7 +81,7 @@ button.glass-action { min-height: 44px; }
   background-color: #087d46;
   color: #fff;
 }
-button.glass-action.glass-accent, .desktop-video-filters button[aria-pressed="true"] {
+:where(html:not([data-desktop-layout])) button.glass-action.glass-accent, :where(html:not([data-desktop-layout])) .desktop-video-filters button[aria-pressed="true"] {
   --control-tint: linear-gradient(155deg, rgb(255 255 255 / 13%), transparent 45%, rgb(0 54 43 / 10%) 85%, rgb(173 255 225 / 7%));
   box-shadow: inset 0 0 0 .8px rgb(233 255 247 / 15%), inset 0 -2px 4px rgb(2 46 34 / 12%), 0 3px 10px -5px var(--control-shadow);
 }
@@ -90,7 +90,7 @@ button.glass-action.glass-accent {
   color: white;
 }
 .dark button.glass-action.glass-accent { background-color: rgb(0 130 100 / 92%); }
-html button[aria-haspopup="dialog"]:is([data-event-launcher], .desktop-home-event, .desktop-announcement-summary, .desktop-home-compact-list > button, .desktop-home-plain-list > button) {
+html:where(:not([data-desktop-layout])) button[aria-haspopup="dialog"]:is([data-event-launcher], .desktop-home-event, .desktop-announcement-summary, .desktop-home-compact-list > button, .desktop-home-plain-list > button) {
   border-radius: 14px;
   background-image: var(--control-row);
   box-shadow: inset 0 1px rgb(158 174 195 / 10%);
@@ -99,7 +99,7 @@ html button[aria-haspopup="dialog"]:is([data-event-launcher], .desktop-home-even
   backdrop-filter: none;
 }
 /* One glass surface for segmented controls, with a separate moving lens. */
-[role="tablist"] {
+:where(html:not([data-desktop-layout])) [role="tablist"] {
   background-color: var(--control-slab);
   border-color: transparent;
 }
@@ -132,13 +132,13 @@ html button[aria-haspopup="dialog"]:is([data-event-launcher], .desktop-home-even
   background-color: var(--control-selected);
 }
 @media (hover: hover) {
-  button:is([aria-haspopup="dialog"], [aria-pressed], .btn-primary, .btn-secondary, .btn-danger, .btn-ghost, [type="submit"]):not(.glass-search, .conversation-row):enabled:hover {
+  :where(html:not([data-desktop-layout])) button:is([aria-haspopup="dialog"], [aria-pressed], .btn-primary, .btn-secondary, .btn-danger, .btn-ghost, [type="submit"]):not(.glass-search, .conversation-row):enabled:hover {
     filter: brightness(1.05) saturate(1.05);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  button:is([aria-haspopup="dialog"], [aria-pressed], .btn-primary, .btn-secondary, .btn-danger, .btn-ghost, [type="submit"]):not(.glass-search, .conversation-row):enabled:active,
-  [data-glass-panel] button:is([aria-label="Close"], [aria-label="Back"]):active {
+  :where(html:not([data-desktop-layout])) button:is([aria-haspopup="dialog"], [aria-pressed], .btn-primary, .btn-secondary, .btn-danger, .btn-ghost, [type="submit"]):not(.glass-search, .conversation-row):enabled:active,
+  :where(html:not([data-desktop-layout])) [data-glass-panel] button:is([aria-label="Close"], [aria-label="Back"]):active {
     scale: .96;
     transition-duration: 75ms;
   }

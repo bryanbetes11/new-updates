@@ -1,3 +1,4 @@
+import { useDesktopLayout } from '../hooks/usePhoneLayout';
 import { useEffect, useId, useRef } from 'react';
 
 // Convex fourth-power profile, following https://kube.io/blog/liquid-glass-css-svg/.
@@ -64,10 +65,12 @@ export function GlassRefraction({
   padding = 0,
   cornerRadius,
 }: { settleMs?: number; padding?: number; cornerRadius?: number }) {
+  const desktop = useDesktopLayout();
   const id = 'rim-' + useId().replace(/[^a-z0-9]/gi, '');
   const image = useRef<SVGFEImageElement>(null);
 
   useEffect(() => {
+    if (desktop) return;
     const layer = image.current;
     const surface = layer?.ownerSVGElement?.parentElement;
     // WebKit and Firefox may parse url() without sampling a live backdrop.
@@ -124,7 +127,7 @@ export function GlassRefraction({
       resize.disconnect();
       reset();
     };
-  }, [id, settleMs, padding, cornerRadius]);
+  }, [desktop, id, settleMs, padding, cornerRadius]);
 
   return (
     <svg aria-hidden="true" focusable="false" width="0" height="0"

@@ -1,8 +1,8 @@
 {
-  "headline": "Faster chats, events and library tabs.",
+  "headline": "A new desktop layout for ServeSync.",
   "highlights": [
-    "Open recent messages while older history loads in the background.",
-    "See upcoming event cards and artwork sooner when switching from Home.",
-    "Switch between Songs and Sets without reloading the same library."
+    "Open events and announcements on their own pages, then return to your place in the list.",
+    "Read lyrics and chord charts alongside your song list.",
+    "Move between pages with less animation and clearer spacing."
   ]
 }

@@ -1,3 +1,4 @@
+import { isDesktopLayout } from '../hooks/usePhoneLayout';
 import { useState, useEffect, useCallback } from 'react';
 import { churchToday, nextApprovedLeave } from '../lib/workflowDates';
 import { format, parseISO } from 'date-fns';
@@ -93,7 +94,7 @@ export function RequestLeave() {
 
         {/* ── Availability Command Center ──────────────── */}
         <motion.section
-          initial={{ opacity: 0, y: 14, filter: 'blur(6px)' }}
+          initial={isDesktopLayout() ? false : { opacity: 0, y: 14, filter: 'blur(6px)' }}
           animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
           transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
           className="relative overflow-hidden rounded-[2rem] border border-emerald-200/70 bg-[radial-gradient(circle_at_18%_20%,rgba(110,231,183,0.24),transparent_34%),radial-gradient(circle_at_86%_24%,rgba(167,243,208,0.18),transparent_36%),linear-gradient(135deg,#f5fff9_0%,#ffffff_48%,#f6faf8_100%)] p-5 shadow-[0_24px_80px_-46px_rgba(16,185,129,0.35)] dark:border-emerald-500/20 dark:bg-[radial-gradient(circle_at_16%_18%,rgba(16,185,129,0.16),transparent_34%),radial-gradient(circle_at_86%_24%,rgba(52,211,153,0.10),transparent_36%),linear-gradient(135deg,#0f1814_0%,#0d1110_46%,#070807_100%)] sm:p-6"
@@ -206,7 +207,7 @@ export function RequestLeave() {
         ) : (
           <motion.section
             variants={containerVariants}
-            initial="hidden"
+            initial={isDesktopLayout() ? false : "hidden"}
             animate="show"
             className="relative overflow-hidden rounded-[2rem] border border-black/[0.05] bg-white/90 shadow-[0_18px_44px_-34px_rgba(15,23,42,0.32)] dark:border-white/[0.07] dark:bg-white/[0.035]"
           >

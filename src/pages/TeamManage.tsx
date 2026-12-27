@@ -1,3 +1,4 @@
+import { isDesktopLayout } from '../hooks/usePhoneLayout';
 import { useEffect, useState, useCallback } from 'react';
 import { format, parseISO } from 'date-fns';
 import { motion } from 'framer-motion';
@@ -465,7 +466,7 @@ export function TeamManage({ embedded }: TeamManageProps = {}) {
       )}
       <>
           <motion.div
-            initial={{ opacity: 0, y: 8 }}
+            initial={isDesktopLayout() ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
             className="desktop-team-stats grid grid-cols-3 gap-2.5"
@@ -487,7 +488,7 @@ export function TeamManage({ embedded }: TeamManageProps = {}) {
           </motion.div>
 
           <motion.div
-            initial={{ opacity: 0, y: 6 }}
+            initial={isDesktopLayout() ? false : { opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, delay: 0.05, ease: [0.16, 1, 0.3, 1] }}
             className="relative"

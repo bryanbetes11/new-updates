@@ -1,7 +1,8 @@
+import { useDesktopLayout } from '../hooks/usePhoneLayout';
 import { isDesktopApp } from '../lib/desktopPlatform';
 import { desktopAlertsEnabled } from '../lib/desktopNotifications';
 import { useCallback, useEffect, useState } from 'react';
-import { Frown } from 'lucide-react';
+import { Bell, Frown } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { isIosDevice, isStandalonePwa } from '../lib/device';
@@ -80,6 +81,7 @@ export function PushReadinessBanner({ onVisibilityChange }: PushReadinessBannerP
     onVisibilityChange?.(Boolean(user && ready === false));
   }, [onVisibilityChange, ready, user]);
 
+  const ReminderIcon = useDesktopLayout() ? Bell : Frown;
   if (!user || ready !== false) return null;
 
   const setup = async () => {
@@ -93,8 +95,8 @@ export function PushReadinessBanner({ onVisibilityChange }: PushReadinessBannerP
     : <>Get notified when you receive{' '}<br className="sm:hidden" />new messages or reminders.</>;
 
   return (
-      <div className="relative flex items-center gap-3 border border-red-200 bg-red-50 px-4 py-3 text-slate-900 shadow-sm dark:border-red-950/50 dark:bg-[#25090d] dark:text-white dark:shadow-lg dark:shadow-black/25 lg:mx-[30px] lg:rounded-2xl">
-        <Frown aria-hidden="true" className="mr-1 h-12 w-12 shrink-0 text-red-600 dark:text-red-300 sm:mr-0 sm:h-6 sm:w-6" />
+      <div className="push-reminder relative flex items-center gap-3 border border-red-200 bg-red-50 px-4 py-3 text-slate-900 shadow-sm dark:border-red-950/50 dark:bg-[#25090d] dark:text-white dark:shadow-lg dark:shadow-black/25 lg:mx-[30px] lg:rounded-2xl">
+        <ReminderIcon aria-hidden="true" className="mr-1 h-12 w-12 shrink-0 text-red-600 dark:text-red-300 sm:mr-0 sm:h-6 sm:w-6" />
         <div className="min-w-0 flex-1">
           <p className="text-[14px] font-black">Turn On Notifications</p>
           <p className="mt-0.5 text-[12px] leading-4 text-slate-600 dark:text-white/65">{message}</p>

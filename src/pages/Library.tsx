@@ -4,7 +4,7 @@ import { BookOpen, ListChecks, Video } from 'lucide-react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { GlassRefraction } from '../components/GlassRefraction';
 import { usesSessionLists } from '../lib/nativePlatform';
-import { usePhoneLayout } from '../hooks/usePhoneLayout';
+import { usePhoneLayout, isDesktopLayout } from '../hooks/usePhoneLayout';
 import { SetlistsTab } from './library/SetlistsTab';
 import { VideosTab } from './library/VideosTab';
 
@@ -103,8 +103,8 @@ export function Library() {
           role="tabpanel"
           aria-labelledby={`library-tab-${tab}`}
           tabIndex={0}
-          initial={phone ? (reduceMotion ? false : { opacity: 0 }) : { opacity: 0, y: 8, filter: 'blur(3px)' }}
-          animate={phone ? { opacity: 1 } : { opacity: 1, y: 0, filter: 'blur(0px)' }}
+          initial={isDesktopLayout() ? false : phone ? (reduceMotion ? false : { opacity: 0 }) : { opacity: 0, y: 8, filter: 'blur(3px)' }}
+          animate={isDesktopLayout() ? undefined : phone ? { opacity: 1 } : { opacity: 1, y: 0, filter: 'blur(0px)' }}
           transition={{ duration: phone ? 0.16 : 0.3, ease: [0.16, 1, 0.3, 1] }}
         >
           {tab !== 'videos' && <SetlistsTab fixedView={tab === 'songs' ? 'songs' : 'setlists'} />}

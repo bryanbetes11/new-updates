@@ -1,4 +1,4 @@
-import { glassExitDuration } from './hooks/useGlassOrigin';
+import { isDesktopLayout } from './hooks/usePhoneLayout';
 import { DesktopNotificationBridge } from './components/DesktopNotificationBridge';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -9,9 +9,8 @@ import {
   Outlet,
   useLocation,
   useNavigate,
-  type Location,
 } from "react-router-dom";
-import { RefreshCw, X } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { NotificationOpenTracker } from './components/NotificationOpenTracker';
@@ -25,9 +24,6 @@ import { NativeNavigation } from './components/NativeNavigation';
 import { AndroidDownload } from './pages/AndroidDownload';
 import { ToastProvider } from "./contexts/ToastContext";
 import { Layout } from "./components/Layout";
-import { Modal } from "./components/Modal";
-import { useEventDialogHeight } from './hooks/useEventDialogHeight';
-import { isEventModalBackgroundPath } from './lib/eventModalNavigation';
 import { PageLoader } from "./components/LoadingSpinner";
 import { StartupScreen } from "./components/StartupScreen";
 import { ProtectedRoute } from "./components/ProtectedRoute";
@@ -319,12 +315,13 @@ function getBrowserStorage() {
 
 function StartupGate({ children }: { children: ReactNode }) {
   const { loading } = useAuth();
-  const [minimumDisplayElapsed, setMinimumDisplayElapsed] = useState(false);
+  const [minimumDisplayElapsed, setMinimumDisplayElapsed] = useState(isDesktopLayout);
 
   useEffect(() => {
+    if (minimumDisplayElapsed) return;
     const timer = window.setTimeout(() => setMinimumDisplayElapsed(true), 450);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [minimumDisplayElapsed]);
 
   if (loading || !minimumDisplayElapsed) return <StartupScreen />;
   return children;
@@ -473,95 +470,6 @@ function ResumeSyncIndicator() {
   );
 }
 
-function DesktopDetailModal({
-  backgroundLocation,
-  title,
-  kind,
-  children,
-}: {
-  backgroundLocation: Location;
-  title: string;
-  kind: 'event' | 'announcement';
-  children: ReactNode;
-}) {
-  const navigate = useNavigate();
-  const [open, setOpen] = useState(true);
-  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const eventDialogContentRef = useEventDialogHeight(kind === 'event');
-
-  useEffect(() => () => {
-    if (closeTimer.current) clearTimeout(closeTimer.current);
-  }, []);
-
-  const close = () => {
-    if (!open) return;
-    setOpen(false);
-    closeTimer.current = setTimeout(() => {
-      navigate(`${backgroundLocation.pathname}${backgroundLocation.search}${backgroundLocation.hash}`, { replace: true });
-    }, glassExitDuration());
-  };
-
-  return (
-    <Modal
-      open={open}
-      onClose={close}
-      title={title}
-      size="xl"
-      instantOpen={false}
-      hideHeader
-      bodyClassName={kind === 'event' ? '!p-0 no-scrollbar bg-[#f6f8fb] dark:bg-[#050505]' : '!p-0 no-scrollbar'}
-      dialogClassName={kind === 'event'
-        ? 'sm:!max-w-[94vw] 2xl:!max-w-[1440px] sm:!max-h-[88vh] sm:dark:border sm:dark:border-white/[0.08]'
-        : 'lg:!max-w-5xl sm:!max-h-[88vh]'}
-    >
-      <div className="relative" ref={eventDialogContentRef}>
-        <button
-          type="button"
-          onClick={close}
-          className="absolute right-3 top-3 z-[80] inline-flex h-10 w-10 items-center justify-center rounded-full border border-black/10 bg-white/85 text-gray-600 shadow-sm backdrop-blur-md transition-colors hover:bg-white hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-white/10 dark:bg-black/55 dark:text-white/65 dark:hover:bg-black/75 dark:hover:text-white"
-          aria-label={`Close ${title.toLowerCase()}`}
-          title="Close"
-        >
-          <X className="h-4 w-4" />
-        </button>
-        <Suspense fallback={<PageLoader />}>{children}</Suspense>
-      </div>
-    </Modal>
-  );
-}
-
-function ModalAwareRoutes({ children }: { children: ReactNode }) {
-  const location = useLocation();
-  const state = location.state as { backgroundLocation?: Location } | null;
-  const candidate = state?.backgroundLocation;
-  const backgroundLocation = candidate
-    && window.matchMedia('(min-width: 1024px)').matches
-    && ((location.pathname.startsWith('/events/') && isEventModalBackgroundPath(candidate.pathname))
-      || (location.pathname.startsWith('/announcements/') && ['/announcements', '/dashboard'].includes(candidate.pathname)))
-    ? candidate
-    : null;
-
-  return (
-    <>
-      <Routes location={backgroundLocation ?? location}>{children}</Routes>
-      {backgroundLocation && (
-        <Routes location={location}>
-          <Route element={<ProtectedRoute />}>
-            <Route
-              path="/events/:id"
-              element={<DesktopDetailModal backgroundLocation={backgroundLocation} title="Event Details" kind="event"><EventDetail inDialog /></DesktopDetailModal>}
-            />
-            <Route
-              path="/announcements/:id"
-              element={<DesktopDetailModal backgroundLocation={backgroundLocation} title="Announcement" kind="announcement"><AnnouncementDetail inDialog /></DesktopDetailModal>}
-            />
-          </Route>
-        </Routes>
-      )}
-    </>
-  );
-}
-
 export default function App() {
   const [showAppUpdate, setShowAppUpdate] = useState(false);
   const [applyingUpdate, setApplyingUpdate] = useState(false);
@@ -613,7 +521,7 @@ export default function App() {
                 }}
                 applying={applyingUpdate}
               />
-              <ModalAwareRoutes>
+              <Routes>
               <Route path="/" element={<RootRedirect />} />
               <Route path="/download/android" element={<AndroidDownload />} />
               <Route
@@ -771,7 +679,7 @@ export default function App() {
                   <Route path="*" element={<RootRedirect />} />
                 </Route>
               </Route>
-              </ModalAwareRoutes>
+              </Routes>
               </AndroidAppOfferProvider>
             </ToastProvider>
           </StartupGate>

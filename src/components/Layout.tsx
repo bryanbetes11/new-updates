@@ -1,3 +1,4 @@
+import { useDesktopLayout } from '../hooks/usePhoneLayout';
 import { isDesktopApp } from '../lib/desktopPlatform';
 import {
   useState,
@@ -34,6 +35,7 @@ import {
 
 export function Layout() {
   const { user } = useAuth();
+  const desktop = useDesktopLayout();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -385,12 +387,12 @@ export function Layout() {
               <AnimatePresence mode="popLayout" initial={false}>
                 <motion.div
                   key={location.pathname}
-                  initial={
+                  initial={desktop ? false :
                     isWideShellPage
                       ? { opacity: 0 }
                       : { opacity: 0, y: 10, filter: "blur(6px)" }
                   }
-                  animate={
+                  animate={desktop ? { opacity: 1, y: 0, filter: "none", transition: { duration: 0 } } :
                     isWideShellPage
                       ? {
                           opacity: 1,
@@ -409,7 +411,7 @@ export function Layout() {
                           },
                         }
                   }
-                  exit={
+                  exit={desktop ? undefined :
                     isWideShellPage
                       ? {
                           opacity: 0,

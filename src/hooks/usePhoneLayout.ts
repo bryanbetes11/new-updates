@@ -10,14 +10,20 @@ const subscribers = new Set<() => void>();
 export function initializePhoneLayout() {
   const root = document.documentElement;
   const viewport = window.matchMedia(phoneQuery);
+  const desktop = window.matchMedia('(min-width: 1024px)');
   const web = !isNativeApp() && !isDesktopApp() && root.dataset.ipadLayout !== 'true';
   const update = () => {
     root.toggleAttribute('data-phone-layout', root.hasAttribute('data-iphone-app') || (web && viewport.matches));
+    root.toggleAttribute('data-desktop-layout', desktop.matches && !isNativeApp() && root.dataset.ipadLayout !== 'true');
     subscribers.forEach(notify => notify());
   };
   update();
   viewport.addEventListener('change', update);
-  return () => viewport.removeEventListener('change', update);
+  desktop.addEventListener('change', update);
+  return () => {
+    viewport.removeEventListener('change', update);
+    desktop.removeEventListener('change', update);
+  };
 }
 
 function subscribe(notify: () => void) {
@@ -31,4 +37,12 @@ function phoneLayout() {
 
 export function usePhoneLayout() {
   return useSyncExternalStore(subscribe, phoneLayout);
+}
+
+export function isDesktopLayout() {
+  return typeof document !== 'undefined' && document.documentElement.hasAttribute('data-desktop-layout');
+}
+
+export function useDesktopLayout() {
+  return useSyncExternalStore(subscribe, isDesktopLayout);
 }

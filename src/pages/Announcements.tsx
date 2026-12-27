@@ -1,3 +1,5 @@
+import { useDesktopListScroll, useDesktopListState } from '../hooks/useDesktopListState';
+import { isDesktopLayout } from '../hooks/usePhoneLayout';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
@@ -90,7 +92,7 @@ export function Announcements() {
   const openAnnouncement = useCallback((id: string) => {
     const desktop = window.matchMedia('(min-width: 1024px)').matches;
     navigate(`/announcements/${id}`, desktop
-      ? { state: { backgroundLocation: location } }
+      ? { state: { backgroundLocation: location, fromList: true } }
       : undefined);
   }, [location, navigate]);
   const prefersReducedMotion = useReducedMotion();
@@ -103,7 +105,8 @@ export function Announcements() {
   const [pendingReactionReveal, setPendingReactionReveal] = useState<{ announcementId: string; emoji: string } | null>(null);
   const [reactionLanding, setReactionLanding] = useState<{ announcementId: string; emoji: string; token: number } | null>(null);
   const reactionMutationsRef = useRef(new Set<string>());
-  const [newsFilter, setNewsFilter] = useState<NewsFilter>('all');
+  const [newsFilter, setNewsFilter] = useDesktopListState<NewsFilter>('filter', 'all');
+  useDesktopListScroll(!loading);
   const [viewerAnnouncement, setViewerAnnouncement] = useState<Pick<Announcement, 'id' | 'title'> | null>(null);
   const [announcementViewers, setAnnouncementViewers] = useState<AnnouncementView[]>([]);
   const [loadingAnnouncementViewers, setLoadingAnnouncementViewers] = useState(false);
@@ -427,7 +430,7 @@ export function Announcements() {
         ) : undefined} />
 
         <motion.div
-          initial={{ opacity: 0, y: 10, filter: 'blur(4px)' }}
+          initial={isDesktopLayout() ? false : { opacity: 0, y: 10, filter: 'blur(4px)' }}
           animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
           transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
           className="announcements-desktop-toolbar flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
@@ -489,7 +492,7 @@ export function Announcements() {
         ) : (
           <motion.div
             variants={containerVariants}
-            initial="hidden"
+            initial={isDesktopLayout() ? false : "hidden"}
             animate="show"
             className="space-y-1.5"
           >
@@ -525,7 +528,7 @@ export function Announcements() {
                   key={a.id}
                   data-announcement-card
                   variants={itemVariants}
-                  whileHover={{ y: -2 }}
+                  whileHover={isDesktopLayout() ? undefined : { y: -2 }}
                   transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
                   className={`group relative overflow-hidden rounded-xl border bg-[linear-gradient(135deg,#121212_0%,#0e0e0e_72%)] shadow-[0_16px_38px_-32px_rgba(0,0,0,0.95)] transition-[border-color,background-color,box-shadow] duration-300 hover:shadow-[0_22px_46px_-30px_rgba(0,0,0,0.98)] ${
                     emojiPickerId === a.id
@@ -607,7 +610,6 @@ export function Announcements() {
 
                     <button
                       type="button"
-                      aria-haspopup="dialog"
                       className="desktop-announcement-summary hidden min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#4775e8] lg:grid"
                       onClick={() => openAnnouncement(a.id)}
                       aria-label={`Open announcement ${a.title}`}

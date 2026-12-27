@@ -72,6 +72,7 @@ import { canAssignMemberToEventRole, isNonServingEventAssignmentRole, isParticip
 
 import type { Event, EventAssignment, Setlist, SetlistSong, Song, ServiceFormat, SetlistCheckReport, PostEventObservation, PostEventObservationCategory, PostEventObservationStatus, PostEventObservationView } from '../types';
 import { allSetlistDiscussionViewers, currentSetlistDiscussionViewers, latestSetlistDiscussionActivityAt, setlistDiscussionCommentActivityAt, shouldRecordSetlistDiscussionRead } from '../lib/setlistDiscussionReadState';
+import { getEventDetailTabs, type EventDetailTab } from '../lib/eventDetailTabs';
 import { resolveSetlistEvent } from '../lib/sharedSetlist';
 import { SetlistGuideNote } from '../components/SetlistGuideNote';
 import { inferServiceFormat, SERVICE_FORMAT_LABELS } from '../lib/setlistCheckerEngine';
@@ -670,8 +671,6 @@ export function EventDetail() {
     && a.status === 'confirmed'
     && !isNonServingEventAssignmentRole(a.roles?.name)
   ));
-  const canUseServiceModePilot = canPreviewLiveMode || liveAssignments.length > 0
-    || (offlineMode && visibleDetailIdentity === activeDetailIdentity && !!savedDetail && getSavedEventSongs(savedDetail.value).length > 0);
   const assignedLiveAudience = liveAssignments.some(a => TECH_BOOTH_ROLE_NAMES.has(a.roles?.name.toLowerCase() || '')) ? 'tech' : 'stage';
   const [members, setMembers] = useState<{ id: string; first_name: string; last_name: string; ministry_status: string }[]>([]);
   const [memberRoles, setMemberRoles] = useState<{ user_id: string; role_id: string }[]>([]);
@@ -681,6 +680,11 @@ export function EventDetail() {
   const [linkedSetlist, setLinkedSetlist] = useState<Setlist | null>(null);
   const [linkedSetlistSongs, setLinkedSetlistSongs] = useState<SetlistSong[]>([]);
   const [linkedServiceEvent, setLinkedServiceEvent] = useState<Event | null>(null);
+  const { tabs, activeEventTab, showSetlistDetails } = getEventDetailTabs(
+    event, linkedServiceEvent, new URLSearchParams(location.search).get('tab'),
+  );
+  const canUseServiceModePilot = showSetlistDetails && (canPreviewLiveMode || liveAssignments.length > 0
+    || (offlineMode && visibleDetailIdentity === activeDetailIdentity && !!savedDetail && getSavedEventSongs(savedDetail.value).length > 0));
   const setlistEvent = linkedServiceEvent || event;
   const setlistEventId = setlistEvent?.id || id;
   const [linkedSongLeaderAssignment, setLinkedSongLeaderAssignment] = useState<EventAssignment | null>(null);
@@ -713,13 +717,13 @@ export function EventDetail() {
   const [savingSetlistBuilder, setSavingSetlistBuilder] = useState(false);
   const [showSetlistExitConfirm, setShowSetlistExitConfirm] = useState(false);
   useEffect(() => {
-    if (new URLSearchParams(location.search).get('view') === 'setlist') {
+    if (showSetlistDetails && new URLSearchParams(location.search).get('view') === 'setlist') {
       setSetlistBuilderActive(true);
       setShowSetlist(true);
     } else {
       setShowSetlist(false);
     }
-  }, [location.search]);
+  }, [location.search, showSetlistDetails]);
   const [assignmentDrafts, setAssignmentDrafts] = useState<AssignmentDraftRow[]>(() => [createAssignmentDraftRow()]);
   const [multiMemberSelections, setMultiMemberSelections] = useState<Record<string, string[]>>({});
   const [assigningBatch, setAssigningBatch] = useState(false);
@@ -4424,10 +4428,10 @@ const openLyricsModal = (ss: SetlistSong) => {
       viewingObservation.author_id
     )
     : [];
-  const heroProposalDue = setlistEvent?.proposal_due_date ? parseISO(setlistEvent.proposal_due_date) : null;
+  const heroProposalDue = showSetlistDetails && setlistEvent?.proposal_due_date ? parseISO(setlistEvent.proposal_due_date) : null;
   const heroDaysUntilDue = heroProposalDue ? differenceInDays(heroProposalDue, new Date()) : null;
-  const heroHasApprovedSetlist = setlist?.status === 'approved';
-  const heroDeadlineState = getSetlistReminderState(setlistEvent || event, [setlist || null]);
+  const heroHasApprovedSetlist = showSetlistDetails && setlist?.status === 'approved';
+  const heroDeadlineState = showSetlistDetails ? getSetlistReminderState(setlistEvent || event, [setlist || null]) : null;
   const heroIsOverdue = heroDeadlineState === 'overdue';
   const heroIsDueSoon = heroDeadlineState === 'due_soon';
   const isApprovedSetlist = setlist?.status === 'approved';
@@ -4452,7 +4456,7 @@ const openLyricsModal = (ss: SetlistSong) => {
       linkedServiceDateLabel = '';
     }
   }
-  const eventDetailSongs = serviceModeSongs;
+  const eventDetailSongs = showSetlistDetails ? serviceModeSongs : [];
   const selectedProposalSubmissions = selectedSongProposals
     ? [selectedSongProposals.conflict.currentSubmission, ...selectedSongProposals.conflict.otherSubmissions]
       .sort((left, right) => Date.parse(left.submittedAt) - Date.parse(right.submittedAt))
@@ -4474,15 +4478,12 @@ const openLyricsModal = (ss: SetlistSong) => {
   const secondaryArtworkAmbientColor = eventArtworkAmbientColors[1] || primaryArtworkAmbientColor;
   const tertiaryArtworkAmbientColor = eventArtworkAmbientColors[2] || secondaryArtworkAmbientColor;
   const quaternaryArtworkAmbientColor = eventArtworkAmbientColors[3] || primaryArtworkAmbientColor;
-  const requestedEventTab = new URLSearchParams(location.search).get('tab');
-  const activeEventTab = requestedEventTab === 'team' || requestedEventTab === 'attendance' ? requestedEventTab : 'setlist';
-  const selectEventTab = (tab: 'setlist' | 'team' | 'attendance') => {
+  const selectEventTab = (tab: EventDetailTab) => {
     const params = new URLSearchParams(location.search);
     params.set('tab', tab);
     navigateWithinEvent({ pathname: location.pathname, search: params.toString() }, { replace: true, preventScrollReset: true });
   };
-  const handleEventTabKeyDown = (keyboardEvent: React.KeyboardEvent<HTMLButtonElement>, currentTab: 'setlist' | 'team' | 'attendance') => {
-    const tabs = ['setlist', 'team', 'attendance'] as const;
+  const handleEventTabKeyDown = (keyboardEvent: React.KeyboardEvent<HTMLButtonElement>, currentTab: EventDetailTab) => {
     const currentIndex = tabs.indexOf(currentTab);
     const nextIndex = keyboardEvent.key === 'ArrowRight' ? (currentIndex + 1) % tabs.length
       : keyboardEvent.key === 'ArrowLeft' ? (currentIndex + tabs.length - 1) % tabs.length
@@ -4497,7 +4498,7 @@ const openLyricsModal = (ss: SetlistSong) => {
     format(parseISO(event.event_date), 'EEE, MMM dd'),
     formatTime12Hour(event.start_time || ''),
     `${confirmedCount}/${assignments.length} confirmed`,
-    event.proposal_due_date
+    showSetlistDetails && event.proposal_due_date
       ? `Submission deadline: ${formatInTimeZone(parseISO(event.proposal_due_date), 'Asia/Manila', 'MMM dd, h:mm a')}`
       : '',
   ].filter(Boolean);
@@ -5082,7 +5083,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                   </h1>
                   {!assignmentDetailsBlocked && (
                     <div className="flex shrink-0 flex-wrap items-center gap-2 lg:order-3 lg:mt-4 lg:w-full lg:border-t lg:border-[#d3d4dd] lg:pt-4 dark:lg:border-white/[0.10]">
-                      {canPreviewMemberView && !isViewingAsMember && (
+                      {canPreviewMemberView && !isViewingAsMember && (showSetlistDetails || isViewingAsSongLeader) && (
                         <button
                           type="button"
                           onClick={() => {
@@ -5316,7 +5317,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                 {showPastEventDetails ? 'Hide event details' : 'Show event details'}
               </span>
               <span className="mt-0.5 block text-[11px] leading-relaxed text-white/35">
-                Schedule, attendance, setlist, and team assignments
+                {showSetlistDetails ? 'Schedule, attendance, setlist, and team assignments' : 'Schedule, attendance, and team assignments'}
               </span>
             </span>
             <ChevronDown className={`h-4 w-4 shrink-0 text-white/45 transition-transform duration-200 ${showPastEventDetails ? 'rotate-180' : ''}`} />
@@ -5327,8 +5328,8 @@ const openLyricsModal = (ss: SetlistSong) => {
           <div id="past-event-details" className="contents">
         {pendingAssignmentPanel}
 
-        <div role="tablist" aria-label="Event details" className="grid grid-cols-3 border-b border-gray-200/70 dark:border-white/[0.12]">
-          {(['setlist', 'team', 'attendance'] as const).map((tab) => (
+        <div role="tablist" aria-label="Event details" className={`grid ${showSetlistDetails ? 'grid-cols-3' : 'grid-cols-2'} border-b border-gray-200/70 dark:border-white/[0.12]`}>
+          {tabs.map((tab) => (
             <button
               key={tab}
               id={`event-tab-${tab}`}
@@ -5526,6 +5527,7 @@ const openLyricsModal = (ss: SetlistSong) => {
         })()}
         </div>
 
+        {showSetlistDetails && (
         <div id="event-panel-setlist" role="tabpanel" aria-labelledby="event-tab-setlist" hidden={activeEventTab !== 'setlist'} className="pt-4">
         {linkedServiceEvent && (
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-500/10 px-3.5 py-3 text-xs text-emerald-800 dark:text-emerald-200">
@@ -5533,7 +5535,7 @@ const openLyricsModal = (ss: SetlistSong) => {
             <button type="button" onClick={() => navigate('/events/' + linkedServiceEvent.id)} className="shrink-0 font-bold underline underline-offset-4">Open Sunday Service</button>
           </div>
         )}
-        {setlistEvent?.setlist_required !== false && setlist && user && (canParticipateRevisionDiscussion || revisionComments.length > 0 || !!setlist.review_note || !!setlist.approval_notes) && setlist.status !== 'rejected' && (setlist.status === 'revision_requested' || revisionComments.length > 0 || !!setlist.review_note || !!setlist.approval_notes) && (
+        {setlist && user && (canParticipateRevisionDiscussion || revisionComments.length > 0 || !!setlist.review_note || !!setlist.approval_notes) && setlist.status !== 'rejected' && (setlist.status === 'revision_requested' || revisionComments.length > 0 || !!setlist.review_note || !!setlist.approval_notes) && (
           <div className="card mb-4 overflow-hidden animate-slide-up">
             <div className={`flex min-h-12 items-center gap-3 px-3.5 py-2.5 transition-colors hover:bg-black/[0.025] dark:hover:bg-white/[0.035] sm:px-4 ${showRevisionDiscussion ? 'border-b border-gray-200/70 dark:border-white/[0.08]' : ''}`}>
               <button
@@ -5861,7 +5863,7 @@ const openLyricsModal = (ss: SetlistSong) => {
           </div>
         )}
 
-        {setlistEvent?.setlist_required !== false && setlist && setlist.status === 'rejected' && (
+        {setlist && setlist.status === 'rejected' && (
           <div className="card p-4 bg-red-50 dark:bg-red-900/20 ring-red-200 dark:ring-red-800 animate-slide-up" style={{ animationDelay: '100ms' }}>
             <div className="flex items-start gap-3">
               <div className="flex items-center justify-center h-9 w-9 rounded-full bg-red-100 dark:bg-red-900/40 shrink-0">
@@ -5879,9 +5881,7 @@ const openLyricsModal = (ss: SetlistSong) => {
         <EventSetlistReminder key={setlistEvent!.id} event={setlistEvent!} status={setlist?.status} submittedAt={setlist?.submitted_at}
           recipientId={(linkedSongLeaderAssignment || songLeaderAssignment)?.status === 'declined' ? null : (linkedSongLeaderAssignment || songLeaderAssignment)?.user_id || setlistEvent?.song_leader_id}
           recipientName={songLeaderName} />
-        {setlistEvent?.setlist_required === false ? (
-          <p className="rounded-xl border border-white/10 p-4 text-sm text-white/55">No setlist needed for this event.</p>
-        ) : !setlist ? (
+        {!setlist ? (
           showLinkedSetlistReference ? (
             <div className="overflow-hidden animate-slide-up border-t border-gray-200/70 pt-4 dark:border-white/[0.08]" style={{ animationDelay: '125ms' }}>
               <div className="flex flex-col gap-3 pb-4 sm:flex-row sm:items-start sm:justify-between">
@@ -6646,6 +6646,7 @@ const openLyricsModal = (ss: SetlistSong) => {
         </div>
         )}
         </div>
+        )}
 
           </div>
         )}
@@ -7714,7 +7715,7 @@ const openLyricsModal = (ss: SetlistSong) => {
           </div>
         </Modal>
 
-        <AnimatePresence>{showSetlist && (isApprovedSetlist ? canEditApprovedSetlist : (canManageSetlist || canEditSetlist)) && <SetlistBuilderPage
+        <AnimatePresence>{showSetlistDetails && showSetlist && (isApprovedSetlist ? canEditApprovedSetlist : (canManageSetlist || canEditSetlist)) && <SetlistBuilderPage
           title={setlist ? 'Add Songs to Setlist' : 'Build Setlist'}
           onBack={requestSetlistBuilderClose}
           error={setlistBuilderError}

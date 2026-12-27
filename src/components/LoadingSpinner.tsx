@@ -29,7 +29,7 @@ function getLoaderCopy(pathname: string): LoaderCopy {
   if (pathname.startsWith('/events/')) return {
     eyebrow: 'Opening Event',
     title: 'Preparing the event workspace.',
-    description: 'Bringing together the schedule, assignments, setlist, and team details.',
+    description: 'Loading the schedule and team assignments.',
     steps: ['Loading event', 'Syncing the team', 'Opening workspace'],
   };
   if (pathname === '/events') return {

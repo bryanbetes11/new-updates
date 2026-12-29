@@ -16,6 +16,9 @@ if (testFiles.length === 0) {
 const server = await createServer({
   root,
   appType: 'custom',
+  // The SSR test runner must never invalidate an open browser's optimized modules.
+  cacheDir: resolve(root, 'node_modules/.vite-servesync-tests'),
+  optimizeDeps: { noDiscovery: true, include: [] },
   logLevel: 'error',
   server: { middlewareMode: true },
 });

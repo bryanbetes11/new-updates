@@ -8,7 +8,7 @@ import { ChartNavigation } from '../components/ChartNavigation';
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, useNavigate, useLocation, type NavigateOptions, type To } from 'react-router-dom';
-import { addDays, format, parseISO, differenceInDays } from 'date-fns';
+import { format, parseISO, differenceInDays } from 'date-fns';
 import { formatInTimeZone } from 'date-fns-tz';
 import { animate, motion, useMotionValue, AnimatePresence, useReducedMotion, type PanInfo } from 'framer-motion';
 import { ArrowLeft, Clock, Users, Plus, Check, X, Music, Send, ThumbsUp, AlertCircle, Trash2, CheckCircle, AlertTriangle, CreditCard as Edit, ClipboardCheck, Timer, Sparkles, ChevronDown, ChevronRight, Search, GripVertical, ArrowUp, ArrowDown, MessageCircle, FileText, ListOrdered, Pause, Play, Settings2, MoreHorizontal, Upload, Calendar, CalendarOff, Loader2, BellRing, Eye, EyeOff, Lock, Wifi, WifiOff, Smile, Mic, Guitar, KeyboardMusic, Drum, Volume2, Lightbulb, Video, type LucideIcon } from 'lucide-react';
@@ -22,6 +22,11 @@ import { deviceCacheScope, invalidateDeviceSnapshots } from '../lib/deviceCache'
 import { readSavedEventDetail, writeVerifiedSavedEventDetail, getSavedEventSongs, type SavedEventDetail } from '../lib/offlineEvent';
 import { useToast } from '../contexts/ToastContext';
 import { Modal } from '../components/Modal';
+import { ObservationLog } from '../components/ObservationLog';
+import { FollowUpDialog } from '../components/FollowUpDialog';
+import { draftRecoveryKey } from '../lib/draftRecovery';
+import { observationOwners, observationRows, POST_EVENT_CATEGORIES, type ObservationDraft } from '../lib/observationLog';
+import { OBSERVATION_FIELDS, saveObservations } from '../lib/saveObservations';
 import { RescheduleEventModal } from '../components/RescheduleEventModal';
 import { EventRescheduleNotice } from '../components/EventRescheduleNotice';
 import { SetlistRequiredToggle } from '../components/SetlistRequiredToggle';
@@ -62,7 +67,12 @@ import { buildSongProposalConflicts, buildSongProposalReservations, type SongPro
 import { getEffectiveSongLyrics, getSongLyricsSource } from '../lib/songLyrics';
 import { groupEmojiReactions } from '../lib/reactions';
 import { playInteractionSound } from '../lib/interactionSounds';
-import { projectSongReadinessForEvent, SONG_READINESS_RULE_DAYS } from '../lib/songReadiness';
+import { buildSongHistory, describeSongReuse, type SongHistory, type SongHistoryRow } from '../lib/songReadiness';
+import { AfterServiceMeeting } from '../components/ServicePrep';
+import { loadIntroductions } from '../lib/planningData';
+import { ServiceMeeting } from '../components/ServiceMeeting';
+import { filterPickerSongs, historyFilters, indexPickerSongs, type HistoryFilter } from '../lib/songPicker';
+import { SongReuseBadge, SongReuseDetails, SongReuseNotice } from '../components/SongReuse';
 import { watchSharedTechMessages } from '../lib/sharedTechMessages';
 import { shareText, usesNativeAndroidFiles } from '../lib/nativeFiles';
 import { DEFAULT_STAGE_REQUEST_MESSAGES, DEFAULT_TECH_MODE_MESSAGES, loadStageRequestMessages, loadTechModeMessages, type TechModeMessages } from '../lib/techModeMessages';
@@ -70,7 +80,7 @@ import { TechModeMessageSettings } from '../components/TechModeMessageSettings';
 import { getOutMemberIdsForDate, type MemberAvailabilityWindow } from '../lib/memberAvailability';
 import { canAssignMemberToEventRole, isNonServingEventAssignmentRole, isParticipantRole } from '../lib/eventAssignmentRoles';
 
-import type { Event, EventAssignment, Setlist, SetlistSong, Song, ServiceFormat, SetlistCheckReport, PostEventObservation, PostEventObservationCategory, PostEventObservationStatus, PostEventObservationView } from '../types';
+import type { Event, EventAssignment, Setlist, SetlistSong, Song, ServiceFormat, SetlistCheckReport, PostEventObservation, PostEventObservationStatus, PostEventObservationView } from '../types';
 import { allSetlistDiscussionViewers, currentSetlistDiscussionViewers, latestSetlistDiscussionActivityAt, setlistDiscussionCommentActivityAt, shouldRecordSetlistDiscussionRead } from '../lib/setlistDiscussionReadState';
 import { getEventDetailTabs, type EventDetailTab } from '../lib/eventDetailTabs';
 import { resolveSetlistEvent } from '../lib/sharedSetlist';
@@ -173,15 +183,6 @@ const EVENT_CHART_OPEN_STORAGE_PREFIX = 'servesync:event-chart:open-song-id';
 const ALL_MEMBERS_USER_ID = '__all_active_members__';
 const MULTIPLE_MEMBERS_USER_ID = '__multiple_members__';
 
-const POST_EVENT_CATEGORIES: Array<{ value: PostEventObservationCategory; label: string }> = [
-  { value: 'sound', label: 'Sound' },
-  { value: 'instruments', label: 'Instruments' },
-  { value: 'lighting', label: 'Lighting' },
-  { value: 'service_flow', label: 'Service flow' },
-  { value: 'team', label: 'Team' },
-  { value: 'other', label: 'Other' },
-];
-
 const POST_EVENT_STATUS_LABELS: Record<PostEventObservationStatus, string> = {
   open: 'Needs action',
   monitoring: 'Monitoring',
@@ -233,27 +234,6 @@ function toBase64Url(value: string) {
     .replace(/\//g, '_')
     .replace(/=+$/g, '');
 }
-
-type SongUsageAge = {
-  lastDate: string;
-  eventId: string;
-  eventTitle: string;
-  eventType: string;
-};
-
-type ApprovedSetlistUsage = {
-  event_id: string;
-  events: {
-    title: string | null;
-    event_date: string;
-    event_type: string | null;
-  } | Array<{
-    title: string | null;
-    event_date: string;
-    event_type: string | null;
-  }> | null;
-  setlist_songs: Array<{ song_id: string }>;
-};
 
 type ReadinessDetailsSelection = {
   songId: string;
@@ -381,36 +361,23 @@ const createAssignmentDraftRow = (): AssignmentDraftRow => ({
   role_id: '',
 });
 
-function getSongReadinessBadge(usage: SongUsageAge | undefined, eventDate: string, eventType: string) {
-  const projection = projectSongReadinessForEvent(usage?.lastDate, eventDate, eventType);
-  const eventDateLabel = format(parseISO(eventDate), 'MMM d');
-
-  if (projection.isExempt) {
-    return {
-      label: 'Exempt',
-      title: `${eventType} is exempt from the ${SONG_READINESS_RULE_DAYS}-day rule`,
-      className: 'bg-green-50 text-green-700 ring-green-200/70 dark:bg-green-950/60 dark:text-green-300 dark:ring-green-700/40',
-      Icon: CheckCircle,
-    };
+async function fetchSongHistory(target: Event | null): Promise<SongHistory | null> {
+  if (!target?.org_id) return null;
+  const rows: SongHistoryRow[] = [];
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase.from('setlists')
+      .select('status, event_id, events!inner(title, event_date, event_type), setlist_songs(song_id)')
+      .eq('org_id', target.org_id)
+      .eq('status', 'approved')
+      .lt('events.event_date', target.event_date)
+      .order('id')
+      .range(offset, offset + pageSize - 1);
+    // Partial history could make a repeat look like a first use.
+    if (error || !data) return null;
+    rows.push(...data);
+    if (data.length < pageSize) return buildSongHistory(rows, target);
   }
-
-  if (projection.meetsRule) {
-    return {
-      label: `Meets · ${eventDateLabel}`,
-      title: projection.daysAtTarget === null
-        ? `Never used; meets the 90-day rule by ${eventDateLabel}`
-        : `${projection.daysAtTarget} days since the last approved use by ${eventDateLabel}`,
-      className: 'bg-green-50 text-green-700 ring-green-200/70 dark:bg-green-950/60 dark:text-green-300 dark:ring-green-700/40',
-      Icon: CheckCircle,
-    };
-  }
-
-  return {
-    label: `${projection.shortfallDays}d short · ${eventDateLabel}`,
-    title: `${projection.daysAtTarget} days since the last approved use by ${eventDateLabel}; ${projection.shortfallDays} days short of the 90-day rule`,
-    className: 'bg-red-50 text-red-700 ring-red-200/70 dark:bg-red-950/60 dark:text-red-300 dark:ring-red-700/40',
-    Icon: AlertTriangle,
-  };
 }
 
 const OBSERVATION_SEEN_DWELL_MS = 650;
@@ -418,12 +385,13 @@ const OBSERVATION_SEEN_RATIO = 0.35;
 
 interface ObservationSeenCardProps {
   observationId: string;
+  highlighted: boolean;
   authorId: string;
   onSeen: (observationId: string, authorId: string) => void;
   children: ReactNode;
 }
 
-function ObservationSeenCard({ observationId, authorId, onSeen, children }: ObservationSeenCardProps) {
+function ObservationSeenCard({ observationId, highlighted, authorId, onSeen, children }: ObservationSeenCardProps) {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const requestedViewRef = useRef(false);
 
@@ -497,8 +465,11 @@ function ObservationSeenCard({ observationId, authorId, onSeen, children }: Obse
   return (
     <div
       ref={cardRef}
+      id={'observation-' + observationId}
+      tabIndex={-1}
       data-observation-id={observationId}
-      className="rounded-2xl border border-gray-200/75 bg-white/[0.035] px-3 py-3 dark:border-white/[0.10]"
+      aria-current={highlighted ? 'location' : undefined}
+      className={`scroll-mt-24 rounded-2xl border border-gray-200/75 bg-white/[0.035] px-3 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-white/[0.10] ${highlighted ? 'ring-2 ring-emerald-500' : ''}`}
     >
       {children}
     </div>
@@ -582,11 +553,10 @@ function getArtworkColor(url: string): Promise<ArtworkColor | null> {
 
 function useArtworkAmbientColors(urls: string[]) {
   const [colors, setColors] = useState<ArtworkColor[]>([]);
-  const urlKey = urls.join('|');
 
   useEffect(() => {
     let cancelled = false;
-    if (!urlKey) {
+    if (!urls.length) {
       setColors([]);
       return undefined;
     }
@@ -599,7 +569,7 @@ function useArtworkAmbientColors(urls: string[]) {
     return () => {
       cancelled = true;
     };
-  }, [urlKey]);
+  }, [urls]);
 
   return colors;
 }
@@ -666,6 +636,19 @@ export function EventDetail() {
     setEventArtworkUrls((current) => current.join('|') === urls.join('|') ? current : urls);
   }, []);
   const [assignments, setAssignments] = useState<EventAssignment[]>([]);
+  const [teamLoaded, setTeamLoaded] = useState(false);
+  const [introducing, setIntroducing] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    let active = true;
+    setIntroducing(new Set());
+    if (offlineMode || !viewScope || !profile?.org_id) return;
+    const orgId = profile.org_id;
+    const reload = () => loadIntroductions(orgId).then(ids => { if (active) setIntroducing(ids); })
+      .catch(() => { if (active) setIntroducing(new Set()); });
+    void reload();
+    window.addEventListener('focus', reload);
+    return () => { active = false; window.removeEventListener('focus', reload); };
+  }, [viewScope, profile?.org_id, offlineMode, id]);
   const liveAssignments = assignments.filter(a => (
     a.user_id === user?.id
     && a.status === 'confirmed'
@@ -704,6 +687,15 @@ export function EventDetail() {
   }, [activeDetailIdentity]);
   const [showSetlist, setShowSetlist] = useState(false);
   const [songSearch, setSongSearch] = useState('');
+  const [historyFilter, setHistoryFilter] = useState<HistoryFilter>('all');
+  const [keyFilter, setKeyFilter] = useState('');
+  const [completeOnly, setCompleteOnly] = useState(false);
+  const resetSongFilters = () => {
+    setSongSearch('');
+    setHistoryFilter('all');
+    setKeyFilter('');
+    setCompleteOnly(false);
+  };
   const [showAddSong, setShowAddSong] = useState(false);
   const [showSongConfig, setShowSongConfig] = useState(false);
   const [selectedSongForConfig, setSelectedSongForConfig] = useState<string | null>(null);
@@ -782,7 +774,7 @@ export function EventDetail() {
   const [editingSongId, setEditingSongId] = useState<string | null>(null);
   const [editSongForm, setEditSongForm] = useState({ artist: '', category: '', youtube_url: '', performed_key: '' });
   const [savingSongEdit, setSavingSongEdit] = useState(false);
-  const [songUsage, setSongUsage] = useState<Record<string, SongUsageAge>>({});
+  const [songHistory, setSongHistory] = useState<SongHistory | null>(null);
   const [readinessDetailsSong, setReadinessDetailsSong] = useState<ReadinessDetailsSelection | null>(null);
   const [readinessDetailsReturnToPicker, setReadinessDetailsReturnToPicker] = useState(false);
   const [songProposalConflicts, setSongProposalConflicts] = useState<Record<string, SongProposalConflict>>({});
@@ -919,13 +911,9 @@ export function EventDetail() {
   const [replyingToObservationId, setReplyingToObservationId] = useState<string | null>(null);
   const [observationReplyText, setObservationReplyText] = useState('');
   const [postingObservationReply, setPostingObservationReply] = useState(false);
-  const [observationCategory, setObservationCategory] = useState<PostEventObservationCategory>('sound');
-  const [observationText, setObservationText] = useState('');
-  const [observationOwnerId, setObservationOwnerId] = useState('');
-  const [observationDueDate, setObservationDueDate] = useState('');
+  const [observationDraftCount, setObservationDraftCount] = useState(0);
+  const [onlyUnassigned, setOnlyUnassigned] = useState(false);
   const [editingObservationFollowUpId, setEditingObservationFollowUpId] = useState<string | null>(null);
-  const [observationFollowUpForm, setObservationFollowUpForm] = useState({ assigned_to: '', due_date: '' });
-  const [submittingObservation, setSubmittingObservation] = useState(false);
   const [showObservationModal, setShowObservationModal] = useState(false);
   const observationPromptHandledRef = useRef(false);
   const [updatingObservationId, setUpdatingObservationId] = useState<string | null>(null);
@@ -999,7 +987,7 @@ export function EventDetail() {
   }, [id]);
 
   useEffect(() => {
-    if (loading) return;
+    if (loading || location.hash.startsWith('#observation-')) return;
     resetEventDetailScroll();
     const frame = requestAnimationFrame(resetEventDetailScroll);
     const timer = window.setTimeout(resetEventDetailScroll, 80);
@@ -1007,7 +995,7 @@ export function EventDetail() {
       cancelAnimationFrame(frame);
       window.clearTimeout(timer);
     };
-  }, [loading, id, resetEventDetailScroll]);
+  }, [loading, id, location.hash, resetEventDetailScroll]);
 
   const observedEventId = event?.id;
   useEffect(() => {
@@ -1249,7 +1237,7 @@ export function EventDetail() {
         ownerEvent = resolveSetlistEvent(ownerEvent, linked.data as Event | null);
       }
       const ownerEventId = ownerEvent?.id || id;
-      const [assignRes, membersRes, memberRolesRes, memberSettingsRes, availabilityRes, setlistRes, songsRes, allSetlistsRes, proposalSetlistsRes, sundayServicesRes, observationsRes, observationRepliesRes, observationViewsRes] = await Promise.all([
+      const [assignRes, membersRes, memberRolesRes, memberSettingsRes, availabilityRes, setlistRes, songsRes, history, proposalSetlistsRes, sundayServicesRes, observationsRes, observationRepliesRes, observationViewsRes] = await Promise.all([
         supabase.from('event_assignments').select('*, events(*), profiles(first_name, last_name, gender, avatar_url, ministry_status), roles(name)').eq('event_id', id),
         supabase.from('profiles').select('id, first_name, last_name, ministry_status').eq('ministry_status', 'active'),
         supabase.from('user_roles').select('user_id, role_id'),
@@ -1263,7 +1251,7 @@ export function EventDetail() {
           .limit(1)
           .maybeSingle(),
         supabase.from('songs').select('*').order('title'),
-        supabase.from('setlists').select('id, status, event_id, events(title, event_date, event_type), setlist_songs(song_id)').eq('status', 'approved'),
+        fetchSongHistory(ownerEvent),
         supabase
           .from('setlists')
           .select('id, status, event_id, submitted_at, events!inner(title, event_date), submitter:profiles!setlists_created_by_fkey(first_name, last_name), setlist_songs(song_id)')
@@ -1274,7 +1262,7 @@ export function EventDetail() {
         supabase.from('events').select('*').eq('event_type', 'Sunday Service').gte('event_date', new Date().toISOString().split('T')[0]).order('event_date'),
         supabase
           .from('post_event_observations')
-          .select('*, profiles!post_event_observations_author_id_fkey(first_name, last_name, avatar_url), assignee:profiles!post_event_observations_assigned_to_fkey(first_name, last_name, avatar_url)')
+          .select(OBSERVATION_FIELDS)
           .eq('event_id', id)
           .order('created_at', { ascending: false }),
         supabase
@@ -1301,6 +1289,7 @@ export function EventDetail() {
       }
       networkAppliedRef.current = true;
       setEvent(eventRes.data);
+      setTeamLoaded(!assignRes.error && !availabilityRes.error && !!assignRes.data && !!availabilityRes.data);
       setAssignments(assignRes.data || []);
       const assignmentExcludedIds = new Set((memberSettingsRes.data || [])
         .filter(setting => !setting.include_in_assignments)
@@ -1384,26 +1373,7 @@ export function EventDetail() {
         setSongProposalReservations(buildSongProposalReservations(proposalRows, setlistRes.data?.id));
       }
 
-      const usage: Record<string, SongUsageAge> = {};
-      const targetEventDate = ownerEvent?.event_date;
-      ((allSetlistsRes.data || []) as ApprovedSetlistUsage[]).forEach(sl => {
-        if (sl.event_id === ownerEventId) return;
-        const usageEvent = Array.isArray(sl.events) ? undefined : sl.events;
-        const eventDate = usageEvent?.event_date;
-        if (!eventDate) return;
-        if (targetEventDate && eventDate >= targetEventDate) return;
-        (sl.setlist_songs || []).forEach(ss => {
-          if (!usage[ss.song_id] || eventDate > usage[ss.song_id].lastDate) {
-            usage[ss.song_id] = {
-              lastDate: eventDate,
-              eventId: sl.event_id,
-              eventTitle: usageEvent?.title?.trim() || 'Untitled event',
-              eventType: usageEvent?.event_type?.trim() || 'Event',
-            };
-          }
-        });
-      });
-      setSongUsage(usage);
+      setSongHistory(history);
 
       if (setlistRes.data?.service_format) {
         setServiceFormat(setlistRes.data.service_format as ServiceFormat);
@@ -1462,7 +1432,15 @@ export function EventDetail() {
     setLinkedSongLeaderAssignment(null);
     setSetlist(null);
     setSetlistSongs([]);
+    setSongHistory(null);
+    setTeamLoaded(false);
     setAssignments([]);
+    setPostEventObservations([]);
+    setShowObservationModal(false);
+    setObservationDraftCount(0);
+    setOnlyUnassigned(false);
+    setEditingObservationFollowUpId(null);
+    observationPromptHandledRef.current = false;
     if (!viewScope || !detailCacheKey || !activeDetailIdentity) return;
     let active = true;
     void readSavedEventDetail(cacheScope, id!).then(snapshot => {
@@ -2265,7 +2243,8 @@ export function EventDetail() {
 
     return roles.filter(role => (
       !role.is_leadership
-      && (role.id === currentRoleId || isParticipantRole(role.name) || !unavailableRoleIds.has(role.id))
+      && (role.id === currentRoleId || isParticipantRole(role.name) || !unavailableRoleIds.has(role.id)
+        || (role.name === 'Backup Vocals' && !assignmentDrafts.some(row => row.id !== rowId && row.role_id === role.id)))
     ));
   };
 
@@ -2453,7 +2432,7 @@ export function EventDetail() {
     setSetlistBuilderError('');
     if (!setlistBuilderActive) {
       setSetlistBuilderSongs([]);
-      setSongSearch('');
+      resetSongFilters();
     }
     setSetlistBuilderDragIndex(null);
     setSetlistBuilderActive(true);
@@ -2472,7 +2451,7 @@ export function EventDetail() {
     navigateWithinEvent({ pathname: location.pathname, search: params.toString() }, { replace: true });
     setSetlistBuilderSongs([]);
     setSetlistBuilderDragIndex(null);
-    setSongSearch('');
+    resetSongFilters();
   };
 
   const requestSetlistBuilderClose = () => {
@@ -2728,16 +2707,6 @@ export function EventDetail() {
       setSetlistBuilderError(getProposalReservationMessage(songProposalReservations[reservedDraft.song_id]));
       return;
     }
-    const notReadyDraft = event ? setlistBuilderSongs.find(draft => {
-      const usage = songUsage[draft.song_id];
-      return !projectSongReadinessForEvent(usage?.lastDate, setlistEvent!.event_date, setlistEvent!.event_type).meetsRule;
-    }) : undefined;
-    if (notReadyDraft) {
-      const song = songs.find(candidate => candidate.id === notReadyDraft.song_id);
-      const projection = projectSongReadinessForEvent(songUsage[notReadyDraft.song_id]?.lastDate, setlistEvent!.event_date, setlistEvent!.event_type);
-      setSetlistBuilderError(`${song?.title || 'This song'} is not ready for this event. It needs ${projection.shortfallDays} more days.`);
-      return;
-    }
     setSavingSetlistBuilder(true);
     try {
       let targetSetlist = setlist;
@@ -2827,13 +2796,6 @@ export function EventDetail() {
       return;
     }
     const selectedSong = songs.find(song => song.id === selectedSongForConfig);
-    if (event) {
-      const projection = projectSongReadinessForEvent(songUsage[selectedSongForConfig]?.lastDate, setlistEvent!.event_date, setlistEvent!.event_type);
-      if (!projection.meetsRule) {
-        toast('error', `${selectedSong?.title || 'This song'} cannot be added yet. It needs ${projection.shortfallDays} more days to meet the ${SONG_READINESS_RULE_DAYS}-day rule.`);
-        return;
-      }
-    }
     const artist = songConfig.artist.trim();
     if (!artist) {
       toast('error', 'Add the artist first so everyone knows this is the correct song.');
@@ -3988,19 +3950,6 @@ const openLyricsModal = (ss: SetlistSong) => {
     }
   };
 
-  const refreshPostEventObservations = async () => {
-    if (!id) return;
-
-    const { data, error } = await supabase
-      .from('post_event_observations')
-      .select('*, profiles!post_event_observations_author_id_fkey(first_name, last_name, avatar_url), assignee:profiles!post_event_observations_assigned_to_fkey(first_name, last_name, avatar_url)')
-      .eq('event_id', id)
-      .order('created_at', { ascending: false });
-
-    if (error) throw error;
-    setPostEventObservations((data || []) as PostEventObservation[]);
-  };
-
   const refreshPostEventObservationReplies = async () => {
     if (!id) return;
 
@@ -4108,73 +4057,16 @@ const openLyricsModal = (ss: SetlistSong) => {
     }
   };
 
-  const handleAddPostEventObservation = async () => {
-    const trimmedObservation = observationText.trim();
-    if (!id || !user || !trimmedObservation || submittingObservation) return;
-    if (canManagePostEventObservations && Boolean(observationOwnerId) !== Boolean(observationDueDate)) {
-      toast('error', 'Choose both an owner and a due date, or leave both blank.');
-      return;
-    }
-
-    setSubmittingObservation(true);
-    try {
-      const { error } = await supabase.from('post_event_observations').insert({
-        event_id: id,
-        author_id: user.id,
-        category: observationCategory,
-        observation: trimmedObservation,
-        assigned_to: canManagePostEventObservations ? observationOwnerId || null : null,
-        due_date: canManagePostEventObservations ? observationDueDate || null : null,
-      });
-
-      if (error) throw error;
-      setObservationText('');
-      setObservationOwnerId('');
-      setObservationDueDate('');
-      setShowObservationModal(false);
-      await refreshPostEventObservations();
-      toast('success', 'Observation added');
-    } catch (error) {
-      toast('error', getErrorMessage(error, 'Failed to add observation'));
-    } finally {
-      setSubmittingObservation(false);
-    }
-  };
-
-  const openObservationFollowUp = (observation: PostEventObservation) => {
-    setEditingObservationFollowUpId(observation.id);
-    setObservationFollowUpForm({
-      assigned_to: observation.assigned_to || '',
-      due_date: observation.due_date || '',
-    });
-  };
-
-  const handleSaveObservationFollowUp = async () => {
-    if (!editingObservationFollowUpId || updatingObservationId || !canManagePostEventObservations) return;
-    if (Boolean(observationFollowUpForm.assigned_to) !== Boolean(observationFollowUpForm.due_date)) {
-      toast('error', 'Choose both an owner and a due date, or clear both.');
-      return;
-    }
-
-    setUpdatingObservationId(editingObservationFollowUpId);
-    try {
-      const { error } = await supabase
-        .from('post_event_observations')
-        .update({
-          assigned_to: observationFollowUpForm.assigned_to || null,
-          due_date: observationFollowUpForm.due_date || null,
-        })
-        .eq('id', editingObservationFollowUpId);
-      if (error) throw error;
-
-      await refreshPostEventObservations();
-      setEditingObservationFollowUpId(null);
-      toast('success', observationFollowUpForm.assigned_to ? 'Follow-up assigned' : 'Follow-up assignment cleared');
-    } catch (error) {
-      toast('error', getErrorMessage(error, 'Failed to update follow-up assignment'));
-    } finally {
-      setUpdatingObservationId(null);
-    }
+  const handleSaveObservations = async (notes: ObservationDraft[]) => {
+    if (!id || !user || !profile?.org_id || !activeDetailIdentity || activeDetailRef.current !== activeDetailIdentity
+      || !postEventFeedbackOpen || assignmentDetailsBlocked) throw new Error('Reopen this service to continue.');
+    const rows = observationRows(notes, id, user.id, canManagePostEventObservations);
+    const saved = await saveObservations(rows, profile.org_id);
+    if (activeDetailRef.current !== activeDetailIdentity) return;
+    const savedIds = new Set(saved.map(note => note.id));
+    setPostEventObservations(current => [...saved, ...current.filter(note => !savedIds.has(note.id))]);
+    setOnlyUnassigned(false);
+    toast('success', saved.length === 1 ? 'Observation saved' : `${saved.length} observations saved`);
   };
 
   const handleUpdateObservationStatus = async (observationId: string, status: PostEventObservationStatus) => {
@@ -4237,6 +4129,24 @@ const openLyricsModal = (ss: SetlistSong) => {
       search: searchParams.toString() ? `?${searchParams.toString()}` : '',
     }, { replace: true });
   }, [event, lifecycleNow, location.pathname, location.search, navigateWithinEvent]);
+
+  useEffect(() => {
+    if (loading || cacheState !== 'fresh' || activeDetailIdentity !== visibleDetailIdentity || !observedEventId
+      || !location.hash.startsWith('#observation-')) return;
+    const item = document.getElementById(location.hash.slice(1));
+    if (!item) return;
+    const frame = requestAnimationFrame(() => {
+      item.focus({ preventScroll: true });
+      item.scrollIntoView({ block: item.clientHeight > window.innerHeight * 0.7 ? 'start' : 'center', behavior: 'instant' as ScrollBehavior });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [activeDetailIdentity, cacheState, observedEventId, loading, location.hash, visibleDetailIdentity]);
+
+  const today = getManilaTodayKey(lifecycleNow);
+  const pickerRows = useMemo(() => setlistBuilderActive && setlistEvent
+    ? indexPickerSongs(songs, songHistory, setlistEvent, today)
+    : [], [setlistBuilderActive, songs, songHistory, setlistEvent, today]);
+  const pickerKeys = useMemo(() => [...new Set(pickerRows.map(row => row.song.song_key?.trim()).filter(Boolean))].sort(), [pickerRows]);
 
   if (loading || visibleDetailIdentity !== activeDetailIdentity) return <PageLoader />;
   if (!event) return (
@@ -4375,10 +4285,10 @@ const openLyricsModal = (ss: SetlistSong) => {
   const canEditEvent = isLeader || isProductionDirector;
 
   const isSetlistCreator = isViewingAsSongLeader || (!isRolePreviewActive && (setlist ? setlist.created_by === user?.id : false));
-  const canSeeEventSongReadiness = isViewingAsSongLeader || isSetlistCreator || isSetlistCoordinator || isOrgAdmin || isAdmin || isPlatformOwner;
   const canReviewSetlist = !offlineMode && (isLeader || isOrgAdmin || isPlatformOwner || isAdmin || isProductionDirector || isMusicDirector || isSetlistCoordinator || capabilities.review_setlists);
   const canParticipateRevisionDiscussion = discussionAccess || canReviewSetlist || isSongLeader;
   const canSubmitSetlist = isSetlistCreator || canManageSetlist;
+  const canSeeEventSongReadiness = canSubmitSetlist || canReviewSetlist;
   const revisionReviewer = setlist?.reviewed_by === profile?.id
     ? profile
     : members.find(member => member.id === setlist?.reviewed_by);
@@ -4421,6 +4331,14 @@ const openLyricsModal = (ss: SetlistSong) => {
   const canManagePostEventObservations = isLeader || isProductionDirector;
   const canSendAssignmentReminders = isOrgAdmin || isAdmin || isPlatformOwner;
   const activePostEventObservationCount = postEventObservations.filter(observation => observation.status !== 'resolved').length;
+  const logKey = draftRecoveryKey(`observations:${event.id}:${canManagePostEventObservations ? 'lead' : 'member'}`, profile?.org_id, user?.id);
+  const logLabel = observationDraftCount ? `Resume (${observationDraftCount})` : canManagePostEventObservations ? 'Quick log' : 'Add observation';
+  const ownerOptions = canManagePostEventObservations && (showObservationModal || editingObservationFollowUpId)
+    ? observationOwners(members, assignments) : [];
+  const followUpNote = postEventObservations.find(note => note.id === editingObservationFollowUpId);
+  const needsOwner = postEventObservations.filter(note => note.status !== 'resolved' && !note.assigned_to);
+  const nextFollowUp = followUpNote && needsOwner.includes(followUpNote) ? needsOwner.find(note => note.id !== followUpNote.id) : undefined;
+  const filteringOwners = canManagePostEventObservations && onlyUnassigned && needsOwner.length > 0;
   const viewingObservation = postEventObservations.find(observation => observation.id === viewingObservationId) || null;
   const viewingObservationViewers = viewingObservation
     ? getPostEventObservationViewers(
@@ -4464,10 +4382,21 @@ const openLyricsModal = (ss: SetlistSong) => {
   const selectedSongConfigSong = selectedSongForConfig
     ? songs.find(song => song.id === selectedSongForConfig) || null
     : null;
-  const selectedSongConfigUsage = selectedSongForConfig ? songUsage[selectedSongForConfig] : undefined;
-  const selectedSongConfigProjection = selectedSongForConfig
-    ? projectSongReadinessForEvent(selectedSongConfigUsage?.lastDate, setlistEvent!.event_date, setlistEvent!.event_type)
-    : null;
+  const reuseTarget = setlistEvent || event;
+  const excludedSongs = new Set([...setlistSongs, ...setlistBuilderSongs].map(item => item.song_id));
+  const pickerResults = filterPickerSongs(pickerRows, excludedSongs, songProposalReservations, {
+    history: songHistory ? historyFilter : 'all', key: keyFilter, complete: completeOnly, search: songSearch,
+  });
+  const hasPickerFilters = !!(songSearch.trim() || keyFilter || completeOnly || historyFilter !== 'all');
+  const songReuse = (songId: string) => describeSongReuse(songHistory, songId, reuseTarget, today);
+  const reviewingSetlist = canReviewSetlist && setlist?.status === 'pending_review';
+  const proposingSetlist = canSubmitSetlist && (setlist?.status === 'draft' || setlist?.status === 'revision_requested');
+  const reuseNotice = (reviewingSetlist || proposingSetlist) && (
+    <SongReuseNotice
+      reviewing={reviewingSetlist}
+      songs={setlistSongs.map(ss => ({ id: ss.id, title: ss.songs?.title || 'Untitled song', introducing: introducing.has(ss.song_id), status: songReuse(ss.song_id) }))}
+    />
+  );
   const eventDetailArtworkSongs = eventDetailSongs.slice(0, 4).map(ss => ({
     title: ss.songs?.title,
     artist: ss.songs?.artist,
@@ -4482,6 +4411,24 @@ const openLyricsModal = (ss: SetlistSong) => {
     const params = new URLSearchParams(location.search);
     params.set('tab', tab);
     navigateWithinEvent({ pathname: location.pathname, search: params.toString() }, { replace: true, preventScrollReset: true });
+  };
+  const prepParams = new URLSearchParams(location.search);
+  const meetingOpen = prepParams.get('prep') === '1';
+  const showEventDetails = showPastEventDetails || (meetingOpen && isApprovedSetlist);
+  const previousServiceId = prepParams.get('fromService');
+  const setMeetingOpen = (expanded: boolean) => {
+    if (postEventFeedbackOpen) setShowPastEventDetails(true);
+    if (expanded) prepParams.set('prep', '1');
+    else prepParams.delete('prep');
+    navigateWithinEvent({ pathname: location.pathname, search: prepParams.toString() }, { replace: true, preventScrollReset: true });
+  };
+  const openMeetingTab = (tab: 'team' | 'setlist') => {
+    selectEventTab(tab);
+    requestAnimationFrame(() => {
+      const control = document.getElementById('event-tab-' + tab);
+      control?.focus({ preventScroll: true });
+      control?.scrollIntoView({ block: 'center' });
+    });
   };
   const handleEventTabKeyDown = (keyboardEvent: React.KeyboardEvent<HTMLButtonElement>, currentTab: EventDetailTab) => {
     const currentIndex = tabs.indexOf(currentTab);
@@ -5304,29 +5251,66 @@ const openLyricsModal = (ss: SetlistSong) => {
           })()}
         </Modal>
         <EventUpdateViewTracker key={user?.id} eventId={event.id} rescheduledAt={event.rescheduled_at || null} />
+        {!assignmentDetailsBlocked && postEventFeedbackOpen && profile?.org_id && (
+          <AfterServiceMeeting
+            key={activeDetailIdentity} orgId={profile.org_id} eventId={event.id} today={today}
+            openCount={activePostEventObservationCount}
+            logLabel={logLabel}
+            onLog={canManagePostEventObservations ? () => setShowObservationModal(true) : undefined}
+            onDiscuss={() => {
+              const target = document.getElementById('service-discussion');
+              target?.focus({ preventScroll: true });
+              target?.scrollIntoView({ block: 'start' });
+            }}
+            onOpen={next => navigateWithinEvent(`/events/${next}?prep=1&fromService=${event.id}`)}
+          />
+        )}
         {!assignmentDetailsBlocked && postEventFeedbackOpen && (
           <button
             type="button"
-            onClick={() => setShowPastEventDetails(current => !current)}
-            aria-expanded={showPastEventDetails}
+            onClick={() => {
+              if (meetingOpen) setMeetingOpen(false);
+              setShowPastEventDetails(!showEventDetails);
+            }}
+            aria-expanded={showEventDetails}
             aria-controls="past-event-details"
             className="group flex min-h-14 w-full items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.035] px-4 py-3 text-left transition-colors hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22c55e]"
           >
             <span className="min-w-0">
               <span className="block text-sm font-bold text-white/85">
-                {showPastEventDetails ? 'Hide event details' : 'Show event details'}
+                {showEventDetails ? 'Hide event details' : 'Show event details'}
               </span>
               <span className="mt-0.5 block text-[11px] leading-relaxed text-white/35">
                 {showSetlistDetails ? 'Schedule, attendance, setlist, and team assignments' : 'Schedule, attendance, and team assignments'}
               </span>
             </span>
-            <ChevronDown className={`h-4 w-4 shrink-0 text-white/45 transition-transform duration-200 ${showPastEventDetails ? 'rotate-180' : ''}`} />
+            <ChevronDown className={`h-4 w-4 shrink-0 text-white/45 transition-transform duration-200 ${showEventDetails ? 'rotate-180' : ''}`} />
           </button>
         )}
 
-        {!assignmentDetailsBlocked && (!postEventFeedbackOpen || showPastEventDetails) && (
+        {!assignmentDetailsBlocked && (!postEventFeedbackOpen || showEventDetails) && (
           <div id="past-event-details" className="contents">
         {pendingAssignmentPanel}
+
+        {viewScope && (!postEventFeedbackOpen || isApprovedSetlist) && (
+          <ServiceMeeting
+            serviceId={event.id} archive={postEventFeedbackOpen}
+            onPlanTeam={isLeader && !offlineMode ? () => navigate('/dashboard?planning=coverage&service=' + encodeURIComponent(event.id)) : undefined}
+            key={`${viewScope}:${event.id}:${setlist?.id || ''}`}
+            storageKey={`servesync:practice:${viewScope}:${reuseTarget.id}:${setlist?.id || ''}`}
+            event={reuseTarget} assignments={assignments} out={outMemberIds}
+            teamCurrent={teamLoaded && cacheState === 'fresh'} onRefresh={() => fetchAll()}
+            expanded={meetingOpen} onExpand={setMeetingOpen} openTab={openMeetingTab}
+            showSongs={showSetlistDetails} songs={orderedSetlistSongs} setlist={setlist}
+            canPlan={canSeeEventSongReadiness || canEditSetlist}
+            onEdit={canEditSetlistSongDetails || (isApprovedSetlist && canEditApprovedSetlist) ? openEditSong : undefined}
+            onChart={openChartModal}
+            dueLabel={heroProposalDue && !setlist?.submitted_at && (!setlist || setlist.status === 'draft')
+              ? `${heroIsOverdue ? 'Overdue since' : 'Due'} ${heroProposalDue.toLocaleDateString('en-US', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric' })}` : undefined}
+            backToDiscussion={previousServiceId && /^[a-z0-9-]+$/i.test(previousServiceId)
+              ? () => navigateWithinEvent('/events/' + previousServiceId) : undefined}
+          />
+        )}
 
         <div role="tablist" aria-label="Event details" className={`grid ${showSetlistDetails ? 'grid-cols-3' : 'grid-cols-2'} border-b border-gray-200/70 dark:border-white/[0.12]`}>
           {tabs.map((tab) => (
@@ -6063,6 +6047,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                   canSubmit={!hasMissingLyrics && canSubmitSetlist && ['draft', 'revision_requested'].includes(setlist.status)}
                   setlistStatus={setlist.status}
                   submissionMode={setlistSubmissionMode}
+                  submissionNotice={reuseNotice}
                 />
                 </motion.div>
               ) : (
@@ -6274,15 +6259,29 @@ const openLyricsModal = (ss: SetlistSong) => {
                         <span>Title</span>
                         <span>Type</span>
                         <span>Key</span>
-                        <span>Meets</span>
+                        <span>Song reuse</span>
                         <span>Chart</span>
                         {hasDesktopSetlistActions && <span>Actions</span>}
                       </div>
                       {setlistSongs.sort((a, b) => a.position - b.position).map((ss, i) => {
-                        const usage = songUsage[ss.song_id];
                         const proposalConflict = canReviewSetlist ? songProposalConflicts[ss.song_id] : undefined;
-                        const readiness = getSongReadinessBadge(usage, setlistEvent!.event_date, setlistEvent!.event_type);
-                        const ReadinessIcon = readiness.Icon;
+                        const reuseBadge = canSeeEventSongReadiness && (
+                          <SongReuseBadge
+                            introducing={introducing.has(ss.song_id)}
+                            status={songReuse(ss.song_id)}
+                            title={ss.songs?.title || 'song'}
+                            className="lg:w-28"
+                            onOpen={() => {
+                              if (!ss.songs) return;
+                              setReadinessDetailsReturnToPicker(false);
+                              setReadinessDetailsSong({
+                                songId: ss.song_id,
+                                song: ss.songs,
+                                youtubeUrl: ss.youtube_url || ss.songs.youtube_url || null,
+                              });
+                            }}
+                          />
+                        );
                         const displayKey = ss.performed_key || ss.songs?.song_key || '';
                         const keyChanged = ss.performed_key && ss.songs?.song_key && ss.performed_key !== ss.songs.song_key;
                         const lyricsSource = getSongLyricsSource(ss.songs);
@@ -6321,24 +6320,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                                   <span className="font-semibold">Edit</span>
                                 </button>
                               ) : <span className={`${keyBadgeClass} inline-flex w-14 justify-center`}>{displayKey}</span>) : <span className="text-xs text-gray-400 dark:text-white/30">—</span>}</div>
-                              {canSeeEventSongReadiness && <button aria-haspopup="dialog"
-                                type="button"
-                                onClick={() => {
-                                  if (!ss.songs) return;
-                                  setReadinessDetailsReturnToPicker(false);
-                                  setReadinessDetailsSong({
-                                    songId: ss.song_id,
-                                    song: ss.songs,
-                                    youtubeUrl: ss.youtube_url || ss.songs.youtube_url || null,
-                                  });
-                                }}
-                                className={`inline-flex w-28 items-center justify-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold ring-1 transition-[filter,transform] hover:brightness-110 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${readiness.className}`}
-                                title={`${readiness.title}${usage ? `; last approved use ${format(parseISO(usage.lastDate), 'MMM d, yyyy')}` : ''}`}
-                                aria-label={`Open readiness details for ${ss.songs?.title || 'song'}: ${readiness.label}`}
-                              >
-                                <ReadinessIcon className="h-3.5 w-3.5" />
-                                <span>{readiness.label}</span>
-                              </button>}
+                              {reuseBadge}
                               {!canSeeEventSongReadiness && <span className="text-xs text-gray-400 dark:text-white/30">—</span>}
                               <div>
                               {hasChart || canEditSetlistSongDetails ? (
@@ -6409,7 +6391,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                                 <SongArtwork song={ss.songs} youtubeUrl={ss.youtube_url || ss.songs?.youtube_url} className="h-11 w-11 rounded-md" />
                                 <div className="min-w-0 flex-1">
                                   <div className="flex min-w-0 items-center gap-2">
-                                    <p className="truncate text-sm font-semibold text-gray-900 dark:text-white">{ss.songs?.title}</p>
+                                    <p className="line-clamp-2 break-words text-sm font-semibold text-gray-900 dark:text-white">{ss.songs?.title}</p>
                                     {displayKey && (
                                       <span className={keyBadgeClass}>{displayKey}</span>
                                     )}
@@ -6445,27 +6427,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                                         <X className="h-3 w-3" /> Chart
                                       </span>
                                     )}
-                                    {canSeeEventSongReadiness && <button aria-haspopup="dialog"
-                                      type="button"
-                                      onClick={(event) => {
-                                        event.preventDefault();
-                                        event.stopPropagation();
-                                        if (ss.songs) {
-                                          setReadinessDetailsReturnToPicker(false);
-                                          setReadinessDetailsSong({
-                                            songId: ss.song_id,
-                                            song: ss.songs,
-                                            youtubeUrl: ss.youtube_url || ss.songs.youtube_url || null,
-                                          });
-                                        }
-                                      }}
-                                      className={`inline-flex w-fit items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ring-1 transition-[filter,transform] hover:brightness-110 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${readiness.className}`}
-                                      title={`${readiness.title}${usage ? `; last approved use ${format(parseISO(usage.lastDate), 'MMM d, yyyy')}` : ''}`}
-                                      aria-label={`Open readiness details for ${ss.songs?.title || 'song'}: ${readiness.label}`}
-                                    >
-                                      <ReadinessIcon className="h-3 w-3" />
-                                      <span>{readiness.label}</span>
-                                    </button>}
+                                    {reuseBadge}
                                     {proposalConflict && <SongProposalConflictBadge conflict={proposalConflict} onOpen={() => setSelectedSongProposals({ songTitle: ss.songs?.title || 'Song', conflict: proposalConflict })} />}
                                   </div>
                                 </div>
@@ -6515,6 +6477,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                     <p className="text-[11px] text-gray-400 dark:text-gray-500 mb-2.5">
                       {pendingReviewMessage || statusDescriptions[setlist.status]}
                     </p>
+                    {reuseNotice}
                     <div className="flex flex-wrap gap-2">
                       {/* Song editing — creator/editor when not finalized */}
                       {showSetlistEditControls && ((canManageSetlist && !['approved', 'rejected'].includes(setlist.status)) || (canEditApprovedSetlist && setlist.status === 'approved')) ? (
@@ -6652,18 +6615,18 @@ const openLyricsModal = (ss: SetlistSong) => {
         )}
 
         {!assignmentDetailsBlocked && (postEventFeedbackOpen || postEventObservations.length > 0) && (
-          <div className="animate-slide-up border-t border-gray-200/70 pt-4 dark:border-white/[0.08]" style={{ animationDelay: '145ms' }}>
+          <div id="service-discussion" tabIndex={-1} className="animate-slide-up scroll-mt-24 border-t border-gray-200/70 pt-4 dark:border-white/[0.08]" style={{ animationDelay: '145ms' }}>
             <div>
               <div className="mb-3 space-y-2">
                 <div className="flex min-w-0 items-center justify-between gap-2">
                   <h2 className="flex min-w-0 items-center gap-2 text-base font-black text-gray-900 dark:text-white sm:text-lg">
                     <ClipboardCheck className="h-4 w-4 text-brand-600 dark:text-brand-400" />
-                    <span className="truncate">Past-event Observations</span>
+                    <span className="truncate">Observations</span>
                   </h2>
                   {postEventFeedbackOpen && (
                     <button aria-haspopup="dialog" type="button" onClick={() => setShowObservationModal(true)} className="btn-primary min-h-9 shrink-0 px-2.5 text-[11px] sm:min-h-10 sm:px-3 sm:text-xs">
                       <Plus className="h-3.5 w-3.5" />
-                      Add Observation
+                      {logLabel}
                     </button>
                   )}
                 </div>
@@ -6679,81 +6642,17 @@ const openLyricsModal = (ss: SetlistSong) => {
                 </div>
               </div>
 
-              {postEventFeedbackOpen && (
-                <div className="hidden rounded-2xl border border-gray-200/80 bg-white/[0.025] p-3.5 dark:border-white/[0.08]">
-                  <div className="grid gap-3 sm:grid-cols-[11rem_minmax(0,1fr)]">
-                    <div>
-                      <label htmlFor="post-event-category" className="mb-1.5 block text-xs font-semibold text-gray-600 dark:text-white/55">Area</label>
-                      <select
-                        id="post-event-category"
-                        value={observationCategory}
-                        onChange={event => setObservationCategory(event.target.value as PostEventObservationCategory)}
-                        className="input-field min-h-11 text-sm"
-                      >
-                        {POST_EVENT_CATEGORIES.map(category => (
-                          <option key={category.value} value={category.value}>{category.label}</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label htmlFor="post-event-observation" className="mb-1.5 block text-xs font-semibold text-gray-600 dark:text-white/55">Comment or observation</label>
-                      <textarea
-                        id="post-event-observation"
-                        value={observationText}
-                        onChange={event => setObservationText(event.target.value)}
-                        maxLength={2000}
-                        rows={3}
-                        placeholder="Example: The main microphone cut out twice. Check the cable and monitor it during the next service."
-                        className="input-field resize-y text-sm leading-relaxed"
-                      />
-                      <div className="mt-2 flex items-center justify-between gap-3">
-                        <span className="text-[11px] text-gray-400 dark:text-white/30">{observationText.length}/2000</span>
-                        <button
-                          type="button"
-                          onClick={handleAddPostEventObservation}
-                          disabled={!observationText.trim() || submittingObservation}
-                          className="btn-primary min-h-11 text-xs disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          {submittingObservation ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
-                          {submittingObservation ? 'Adding...' : 'Add observation'}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                  {canManagePostEventObservations && (
-                    <div className="mt-3 grid gap-3 border-t border-gray-200/60 pt-3 dark:border-white/[0.06] sm:grid-cols-2">
-                      <div>
-                        <label htmlFor="post-event-owner" className="mb-1.5 block text-xs font-semibold text-gray-600 dark:text-white/55">Follow-up owner (optional)</label>
-                        <select
-                          id="post-event-owner"
-                          value={observationOwnerId}
-                          onChange={event => {
-                            const ownerId = event.target.value;
-                            setObservationOwnerId(ownerId);
-                            setObservationDueDate(current => ownerId ? current || format(addDays(new Date(), 1), 'yyyy-MM-dd') : '');
-                          }}
-                          className="input-field min-h-11 text-sm"
-                        >
-                          <option value="">No owner yet</option>
-                          {members.map(member => (
-                            <option key={member.id} value={member.id}>{member.first_name} {member.last_name}</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label htmlFor="post-event-due-date" className="mb-1.5 block text-xs font-semibold text-gray-600 dark:text-white/55">Due date</label>
-                        <input
-                          id="post-event-due-date"
-                          type="date"
-                          min={getManilaTodayKey()}
-                          value={observationDueDate}
-                          onChange={event => setObservationDueDate(event.target.value)}
-                          disabled={!observationOwnerId}
-                          className="input-field min-h-11 text-sm disabled:cursor-not-allowed disabled:opacity-50"
-                        />
-                      </div>
-                    </div>
-                  )}
+              {canManagePostEventObservations && needsOwner.length > 0 && (
+                <div role="group" aria-label="Filter observations" className="mb-3 flex flex-wrap gap-2">
+                  {[false, true].map(unassigned => (
+                    <button key={String(unassigned)} type="button" aria-pressed={filteringOwners === unassigned}
+                      onClick={() => setOnlyUnassigned(unassigned)}
+                      className={`min-h-10 rounded-full border px-3 text-xs font-bold ${filteringOwners === unassigned
+                        ? 'border-brand-400/50 bg-brand-500/10 text-brand-800 dark:text-brand-300'
+                        : 'border-gray-200 text-gray-600 dark:border-white/10 dark:text-white/70'}`}>
+                      {unassigned ? `Needs owner · ${needsOwner.length}` : `All · ${postEventObservations.length}`}
+                    </button>
+                  ))}
                 </div>
               )}
 
@@ -6765,7 +6664,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                 </div>
               ) : (
                 <div className="mt-3 space-y-2">
-                  {postEventObservations.map(observation => {
+                  {(filteringOwners ? needsOwner : postEventObservations).map(observation => {
                     const categoryLabel = POST_EVENT_CATEGORIES.find(category => category.value === observation.category)?.label || 'Other';
                     const authorName = `${observation.profiles?.first_name || ''} ${observation.profiles?.last_name || ''}`.trim() || 'Team member';
                     const assigneeName = `${observation.assignee?.first_name || ''} ${observation.assignee?.last_name || ''}`.trim();
@@ -6786,6 +6685,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                       <ObservationSeenCard
                         key={observation.id}
                         observationId={observation.id}
+                        highlighted={location.hash === '#observation-' + observation.id}
                         authorId={observation.author_id}
                         onSeen={handleObservationSeen}
                       >
@@ -6853,7 +6753,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                           </div>
                         )}
 
-                        <div className="mt-2 flex min-w-0 flex-nowrap items-center gap-1 overflow-hidden border-t border-gray-200/60 pt-2 dark:border-white/[0.06] sm:flex-wrap sm:justify-end sm:gap-1.5">
+                        <div className="mt-2 flex min-w-0 flex-wrap items-center gap-1 border-t border-gray-200/60 pt-2 dark:border-white/[0.06] max-[380px]:justify-between sm:justify-end sm:gap-1.5">
                           <button aria-haspopup="dialog"
                             type="button"
                             onClick={() => handleOpenObservationViewers(observation.id)}
@@ -6871,11 +6771,11 @@ const openLyricsModal = (ss: SetlistSong) => {
                             }}
                             className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full border border-gray-200 bg-white px-2 text-[11px] font-semibold text-brand-600 transition-colors hover:border-brand-300 hover:bg-brand-500/10 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-brand-300 dark:hover:bg-white/[0.08] sm:gap-1.5 sm:px-2.5 sm:text-xs"
                           >
-                            <MessageCircle className="h-3.5 w-3.5" /> Reply{observationReplies.length > 0 ? ` (${observationReplies.length})` : ''}
+                            <MessageCircle className="h-3.5 w-3.5" /><span className="min-[381px]:max-sm:sr-only">Reply</span>{observationReplies.length > 0 ? ` (${observationReplies.length})` : ''}
                           </button>
                           {(canManagePostEventObservations || isObservationOwner || observation.author_id === user?.id) && (<>
                             {(canManagePostEventObservations || isObservationOwner) && (
-                              <div className="relative min-w-0 flex-1 sm:min-w-[7.75rem] sm:flex-none">
+                              <div className="relative min-w-[8rem] flex-1 max-[380px]:order-last max-[380px]:basis-full sm:flex-none">
                                 <select
                                   value={observation.status}
                                   onChange={event => handleUpdateObservationStatus(observation.id, event.target.value as PostEventObservationStatus)}
@@ -6893,7 +6793,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                             {canManagePostEventObservations && (
                               <button aria-haspopup="dialog"
                                 type="button"
-                                onClick={() => openObservationFollowUp(observation)}
+                                onClick={() => setEditingObservationFollowUpId(observation.id)}
                                 disabled={updatingObservationId === observation.id}
                                 className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full border border-gray-200 bg-white px-2 text-[11px] font-semibold text-gray-700 transition-colors hover:border-brand-300 hover:text-brand-700 disabled:opacity-50 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-white/70 sm:h-10 sm:gap-1.5 sm:px-3 sm:text-xs"
                               >
@@ -6924,7 +6824,7 @@ const openLyricsModal = (ss: SetlistSong) => {
           </div>
         )}
 
-        {!assignmentDetailsBlocked && (!postEventFeedbackOpen || showPastEventDetails) && activeEventTab === 'team' && (
+        {!assignmentDetailsBlocked && (!postEventFeedbackOpen || showEventDetails) && activeEventTab === 'team' && (
         <div id="event-panel-team" role="tabpanel" aria-labelledby="event-tab-team" className="pt-4">
           <div>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -7107,27 +7007,14 @@ const openLyricsModal = (ss: SetlistSong) => {
             if (readinessDetailsReturnToPicker) setShowSetlist(true);
             setReadinessDetailsReturnToPicker(false);
           }}
-          title="Song readiness"
+          title="Song history"
           size="md"
           mobileView="dialog"
           instantOpen
         >
           {readinessDetailsSong && (() => {
-            const usage = songUsage[readinessDetailsSong.songId];
-            const projection = projectSongReadinessForEvent(usage?.lastDate, setlistEvent!.event_date, setlistEvent!.event_type);
-            const readiness = getSongReadinessBadge(usage, setlistEvent!.event_date, setlistEvent!.event_type);
-            const ReadinessIcon = readiness.Icon;
-            const targetDateLabel = format(parseISO(setlistEvent!.event_date), 'MMM d, yyyy');
-            const readyDateLabel = projection.readyDate
-              ? format(parseISO(projection.readyDate), 'MMM d, yyyy')
-              : null;
-            const explanation = projection.isExempt
-              ? `${setlistEvent!.event_type} setlists are exempt from the ${SONG_READINESS_RULE_DAYS}-day song reuse rule.`
-              : projection.daysAtTarget === null
-              ? `No earlier approved use was found before ${targetDateLabel}. New or never-used songs meet the ${SONG_READINESS_RULE_DAYS}-day rule.`
-              : projection.meetsRule
-                ? `${projection.daysAtTarget} days will have passed since the last approved use. That clears the ${SONG_READINESS_RULE_DAYS}-day rule by ${projection.daysAtTarget - SONG_READINESS_RULE_DAYS} days.`
-                : `Only ${projection.daysAtTarget} days will have passed since the last approved use. The song needs ${projection.shortfallDays} more days and becomes ready on ${readyDateLabel}.`;
+            const reuse = songReuse(readinessDetailsSong.songId);
+            const lyricsSource = readinessDetailsSong.song.lyrics_source ?? getSongLyricsSource(readinessDetailsSong.song);
 
             return (
               <div className="space-y-4">
@@ -7138,104 +7025,60 @@ const openLyricsModal = (ss: SetlistSong) => {
                     className="h-12 w-12 rounded-lg"
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-black text-gray-950 dark:text-white">
+                    <p className="break-words text-sm font-black text-gray-950 dark:text-white">
                       {readinessDetailsSong.song.title || 'Untitled song'}
                     </p>
                     <p className="mt-0.5 truncate text-xs font-semibold text-gray-500 dark:text-white/45">
                       {readinessDetailsSong.song.artist || 'No artist listed'}
                     </p>
-                    <span className={`mt-2 inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold ring-1 ${readiness.className}`}>
-                      <ReadinessIcon className="h-3.5 w-3.5" />
-                      {readiness.label}
-                    </span>
+                    <SongReuseBadge introducing={introducing.has(readinessDetailsSong.songId)} status={reuse} title={readinessDetailsSong.song.title} className="mt-2" />
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       <span className="rounded-full bg-gray-100 px-2 py-1 text-[9px] font-bold text-gray-600 dark:bg-white/[0.06] dark:text-white/55">
                         Key {readinessDetailsSong.song.song_key || 'not set'}
                       </span>
                       <span className={`rounded-full px-2 py-1 text-[9px] font-bold ${
-                        getSongLyricsSource(readinessDetailsSong.song) === 'missing'
+                        lyricsSource === 'missing'
                           ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/45 dark:text-amber-300'
                           : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/45 dark:text-emerald-300'
                       }`}>
-                        {getSongLyricsSource(readinessDetailsSong.song) === 'saved'
+                        {lyricsSource === 'saved'
                           ? 'Lyrics saved'
-                          : getSongLyricsSource(readinessDetailsSong.song) === 'chart'
+                          : lyricsSource === 'chart'
                             ? 'Lyrics from chart'
                             : 'Lyrics missing'}
                       </span>
                       <span className={`rounded-full px-2 py-1 text-[9px] font-bold ${
-                        readinessDetailsSong.song.chordpro_text
+                        (readinessDetailsSong.song.chart_on_file || readinessDetailsSong.song?.chordpro_text)
                           ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/45 dark:text-emerald-300'
                           : 'bg-gray-100 text-gray-500 dark:bg-white/[0.06] dark:text-white/45'
                       }`}>
-                        {readinessDetailsSong.song.chordpro_text ? 'Chart available' : 'No chart'}
+                        {(readinessDetailsSong.song.chart_on_file || readinessDetailsSong.song?.chordpro_text) ? 'Chart available' : 'No chart'}
                       </span>
                     </div>
                   </div>
                 </div>
 
-                <div className={`rounded-2xl p-4 ring-1 ${
-                  projection.meetsRule
-                    ? 'bg-emerald-50 text-emerald-950 ring-emerald-200/80 dark:bg-emerald-950/35 dark:text-emerald-100 dark:ring-emerald-800/50'
-                    : 'bg-red-50 text-red-950 ring-red-200/80 dark:bg-red-950/35 dark:text-red-100 dark:ring-red-800/50'
-                }`}>
-                  <p className="text-[10px] font-black uppercase tracking-[0.16em] opacity-60">
-                    Why this status
-                  </p>
-                  <p className="mt-2 text-sm font-semibold leading-relaxed">{explanation}</p>
-                </div>
-
-                <div className="grid grid-cols-3 gap-2">
-                  <div className="rounded-xl bg-gray-100 p-3 dark:bg-white/[0.045]">
-                    <p className="text-[9px] font-black uppercase tracking-[0.12em] text-gray-400 dark:text-white/35">Last used</p>
-                    <p className="mt-1 text-xs font-bold text-gray-800 dark:text-white/80">
-                      {usage ? format(parseISO(usage.lastDate), 'MMM d, yyyy') : 'Never'}
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-gray-100 p-3 dark:bg-white/[0.045]">
-                    <p className="text-[9px] font-black uppercase tracking-[0.12em] text-gray-400 dark:text-white/35">Ready date</p>
-                    <p className="mt-1 text-xs font-bold text-gray-800 dark:text-white/80">
-                      {readyDateLabel || 'Already ready'}
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-gray-100 p-3 dark:bg-white/[0.045]">
-                    <p className="text-[9px] font-black uppercase tracking-[0.12em] text-gray-400 dark:text-white/35">This event</p>
-                    <p className="mt-1 text-xs font-bold text-gray-800 dark:text-white/80">{targetDateLabel}</p>
-                  </div>
-                </div>
-
-                {usage ? (
-                  <div className="rounded-2xl border border-gray-200/80 p-4 dark:border-white/[0.08]">
-                    <p className="text-[10px] font-black uppercase tracking-[0.16em] text-gray-400 dark:text-white/35">
-                      Last approved use
-                    </p>
-                    <div className="mt-2 flex items-center gap-3">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-600 dark:bg-brand-950/50 dark:text-brand-300">
-                        <Calendar className="h-4 w-4" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-black text-gray-900 dark:text-white">{usage.eventTitle}</p>
-                        <p className="mt-0.5 text-xs font-semibold text-gray-500 dark:text-white/45">
-                          {usage.eventType} · {format(parseISO(usage.lastDate), 'MMM d, yyyy')}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setReadinessDetailsReturnToPicker(false);
-                          setReadinessDetailsSong(null);
-                          navigate(`/events/${usage.eventId}`);
-                        }}
-                        className="inline-flex h-9 shrink-0 items-center justify-center rounded-full bg-gray-100 px-3 text-[11px] font-black text-gray-700 transition-colors hover:bg-gray-200 dark:bg-white/[0.07] dark:text-white/75 dark:hover:bg-white/[0.11]"
-                      >
-                        Open event
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="rounded-2xl border border-dashed border-gray-200 px-4 py-3 text-center text-xs font-semibold text-gray-500 dark:border-white/[0.08] dark:text-white/40">
-                    No approved previous event was found for this song.
-                  </div>
+                <SongReuseDetails
+                  status={reuse}
+                  eventDate={reuseTarget.event_date}
+                  onOpenEvent={eventId => {
+                    setReadinessDetailsReturnToPicker(false);
+                    setReadinessDetailsSong(null);
+                    navigate(`/events/${eventId}`);
+                  }}
+                />
+                {readinessDetailsReturnToPicker && reuse.kind === 'recent' && (
+                  <button type="button" className="btn-secondary min-h-11 w-full text-sm" onClick={() => {
+                    setHistoryFilter('eligible');
+                    setKeyFilter(readinessDetailsSong.song.song_key?.trim() || '');
+                    setCompleteOnly(true);
+                    setSongSearch('');
+                    setReadinessDetailsReturnToPicker(false);
+                    setReadinessDetailsSong(null);
+                    setShowSetlist(true);
+                  }}>
+                    Find alternatives{readinessDetailsSong.song.song_key ? ` in ${readinessDetailsSong.song.song_key}` : ''}
+                  </button>
                 )}
               </div>
             );
@@ -7406,51 +7249,19 @@ const openLyricsModal = (ss: SetlistSong) => {
           </div>
         </Modal>
 
-        <Modal
-          open={showObservationModal}
-          onClose={() => !submittingObservation && setShowObservationModal(false)}
-          title="Add Observation"
-          size="md"
-          mobileView="dialog"
-          closeOnBackdrop={!submittingObservation}
-          closeOnEscape={!submittingObservation}
-        >
-          <div className="space-y-4">
-            <div>
-              <label htmlFor="post-event-modal-category" className="mb-1.5 block text-xs font-semibold text-gray-600 dark:text-white/55">Area</label>
-              <select id="post-event-modal-category" value={observationCategory} onChange={event => setObservationCategory(event.target.value as PostEventObservationCategory)} className="input-field min-h-11 text-sm">
-                {POST_EVENT_CATEGORIES.map(category => <option key={category.value} value={category.value}>{category.label}</option>)}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="post-event-modal-observation" className="mb-1.5 block text-xs font-semibold text-gray-600 dark:text-white/55">Comment or Observation</label>
-              <textarea id="post-event-modal-observation" value={observationText} onChange={event => setObservationText(event.target.value)} maxLength={2000} rows={4} autoFocus placeholder="Example: The main microphone cut out twice. Check the cable and monitor it during the next service." className="input-field resize-y text-sm leading-relaxed" />
-              <p className="mt-1.5 text-right text-[11px] text-gray-400 dark:text-white/30">{observationText.length}/2000</p>
-            </div>
-            {canManagePostEventObservations && (
-              <div className="grid gap-3 border-t border-gray-200/60 pt-4 dark:border-white/[0.06] sm:grid-cols-2">
-                <div>
-                  <label htmlFor="post-event-modal-owner" className="mb-1.5 block text-xs font-semibold text-gray-600 dark:text-white/55">Follow-up Owner (Optional)</label>
-                  <select id="post-event-modal-owner" value={observationOwnerId} onChange={event => { const ownerId = event.target.value; setObservationOwnerId(ownerId); setObservationDueDate(current => ownerId ? current || format(addDays(new Date(), 1), 'yyyy-MM-dd') : ''); }} className="input-field min-h-11 text-sm">
-                    <option value="">No owner yet</option>
-                    {members.map(member => <option key={member.id} value={member.id}>{member.first_name} {member.last_name}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="post-event-modal-due-date" className="mb-1.5 block text-xs font-semibold text-gray-600 dark:text-white/55">Due Date</label>
-                  <input id="post-event-modal-due-date" type="date" min={getManilaTodayKey()} value={observationDueDate} onChange={event => setObservationDueDate(event.target.value)} disabled={!observationOwnerId} className="input-field min-h-11 text-sm disabled:cursor-not-allowed disabled:opacity-50" />
-                </div>
-              </div>
-            )}
-            <div className="grid grid-cols-2 gap-2 border-t border-gray-200/60 pt-4 dark:border-white/[0.06]">
-              <button type="button" onClick={() => setShowObservationModal(false)} disabled={submittingObservation} className="btn-secondary min-h-11 w-full whitespace-nowrap">Cancel</button>
-              <button type="button" onClick={handleAddPostEventObservation} disabled={!observationText.trim() || submittingObservation} className="btn-primary min-h-11 w-full whitespace-nowrap px-3 disabled:cursor-not-allowed disabled:opacity-50">
-                {submittingObservation ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-                {submittingObservation ? 'Adding...' : 'Add Observation'}
-              </button>
-            </div>
-          </div>
-        </Modal>
+        {!assignmentDetailsBlocked && postEventFeedbackOpen && logKey && (
+          <ObservationLog
+            key={logKey}
+            open={showObservationModal}
+            recoveryKey={logKey}
+            canManage={canManagePostEventObservations}
+            owners={ownerOptions}
+            today={today}
+            onCount={setObservationDraftCount}
+            onClose={() => { if (activeDetailRef.current === activeDetailIdentity) setShowObservationModal(false); }}
+            onSave={handleSaveObservations}
+          />
+        )}
 
         <Modal
           open={showAssign}
@@ -7660,60 +7471,15 @@ const openLyricsModal = (ss: SetlistSong) => {
           </div>
         </Modal>
 
-        <Modal
-          open={!!editingObservationFollowUpId}
-          onClose={() => { if (!updatingObservationId) setEditingObservationFollowUpId(null); }}
-          title="Assign observation follow-up"
-        >
-          <div className="space-y-4">
-            <p className="text-sm leading-relaxed text-gray-600 dark:text-gray-300">
-              Choose who will handle this observation and when it should be finished. They will receive reminders until it is resolved.
-            </p>
-            <div>
-              <label htmlFor="observation-follow-up-owner" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Owner</label>
-              <select
-                id="observation-follow-up-owner"
-                value={observationFollowUpForm.assigned_to}
-                onChange={event => {
-                  const assignedTo = event.target.value;
-                  setObservationFollowUpForm(current => ({
-                    assigned_to: assignedTo,
-                    due_date: assignedTo ? current.due_date || format(addDays(new Date(), 1), 'yyyy-MM-dd') : '',
-                  }));
-                }}
-                className="input-field min-h-11"
-              >
-                <option value="">No owner</option>
-                {members.map(member => (
-                  <option key={member.id} value={member.id}>{member.first_name} {member.last_name}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="observation-follow-up-date" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Due date</label>
-              <input
-                id="observation-follow-up-date"
-                type="date"
-                min={getManilaTodayKey()}
-                value={observationFollowUpForm.due_date}
-                onChange={event => setObservationFollowUpForm(current => ({ ...current, due_date: event.target.value }))}
-                disabled={!observationFollowUpForm.assigned_to}
-                className="input-field min-h-11 disabled:cursor-not-allowed disabled:opacity-50"
-              />
-            </div>
-            <div className="flex justify-end gap-3 pt-2">
-              <button type="button" onClick={() => setEditingObservationFollowUpId(null)} disabled={!!updatingObservationId} className="btn-secondary disabled:opacity-60">Cancel</button>
-              <button
-                type="button"
-                onClick={handleSaveObservationFollowUp}
-                disabled={!!updatingObservationId || Boolean(observationFollowUpForm.assigned_to) !== Boolean(observationFollowUpForm.due_date)}
-                className="btn-primary disabled:opacity-60"
-              >
-                {updatingObservationId ? 'Saving...' : observationFollowUpForm.assigned_to ? 'Save follow-up' : 'Clear assignment'}
-              </button>
-            </div>
-          </div>
-        </Modal>
+        {followUpNote && canManagePostEventObservations && !assignmentDetailsBlocked && (
+          <FollowUpDialog key={followUpNote.id} note={followUpNote} today={today} owners={ownerOptions}
+            unassigned={needsOwner.length} onClose={() => setEditingObservationFollowUpId(null)}
+            onSaved={(updated, next) => {
+              if (activeDetailRef.current !== activeDetailIdentity) return;
+              setPostEventObservations(current => current.map(note => note.id === updated.id ? updated : note));
+              setEditingObservationFollowUpId(next && nextFollowUp ? nextFollowUp.id : null);
+            }} />
+        )}
 
         <AnimatePresence>{showSetlistDetails && showSetlist && (isApprovedSetlist ? canEditApprovedSetlist : (canManageSetlist || canEditSetlist)) && <SetlistBuilderPage
           title={setlist ? 'Add Songs to Setlist' : 'Build Setlist'}
@@ -7759,6 +7525,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                   {setlistBuilderSongs.map((draft, index) => {
                     const song = songs.find(candidate => candidate.id === draft.song_id);
                     if (!song) return null;
+                    const reuse = songReuse(draft.song_id);
                     return (
                       <div
                         key={draft.song_id}
@@ -7773,14 +7540,22 @@ const openLyricsModal = (ss: SetlistSong) => {
                         onDragEnd={() => setSetlistBuilderDragIndex(null)}
                         className={`flex items-center gap-2 rounded-xl px-2 py-1.5 transition-colors ${setlistBuilderDragIndex === index ? 'bg-emerald-100 dark:bg-emerald-500/10' : 'hover:bg-white/70 dark:hover:bg-white/[0.04]'}`}
                       >
-                        <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-emerald-500/60 active:cursor-grabbing" aria-hidden="true" />
+                        <GripVertical className="hidden h-4 w-4 shrink-0 cursor-grab text-emerald-500/60 active:cursor-grabbing sm:block" aria-hidden="true" />
                         <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-white text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200 dark:bg-black/20 dark:text-emerald-200 dark:ring-emerald-400/15">{index + 1}</span>
-                        <SongArtwork song={song} youtubeUrl={draft.youtube_url || song.youtube_url} className="h-8 w-8 rounded-lg sm:h-9 sm:w-9" />
+                        <SongArtwork song={song} youtubeUrl={draft.youtube_url || song.youtube_url} className="hidden h-8 w-8 rounded-lg min-[380px]:block sm:h-9 sm:w-9" />
                         <button aria-haspopup="dialog" type="button" onClick={() => openSongConfig(draft.song_id)} className="min-w-0 flex-1 text-left">
-                          <p className="truncate text-[12px] font-bold leading-tight text-gray-900 sm:text-xs dark:text-white">{song.title}</p>
+                          <p className="line-clamp-2 break-words text-xs font-bold leading-tight text-gray-900 dark:text-white">{song.title}</p>
                           <p className="mt-0.5 truncate text-[10px] text-gray-500 dark:text-gray-400">
-                            {[draft.category, draft.performed_key].filter(Boolean).join(' · ')}
+                            {[draft.category, draft.performed_key, introducing.has(draft.song_id) && 'Introducing'].filter(Boolean).join(' · ')}
                           </p>
+                          {(song.lyrics_source ?? getSongLyricsSource(song)) === 'missing' && (
+                            <span className="block text-[10px] font-semibold text-amber-800 dark:text-amber-200">Needs lyrics before review</span>
+                          )}
+                          {reuse.kind === 'recent' && (
+                            <span className="flex items-center gap-1 text-[10px] font-semibold text-amber-800 dark:text-amber-200">
+                              <AlertTriangle aria-hidden="true" className="h-3 w-3 shrink-0" /> {reuse.label}
+                            </span>
+                          )}
                         </button>
                         <div className="flex shrink-0 items-center gap-0.5">
                           <button
@@ -7827,26 +7602,31 @@ const openLyricsModal = (ss: SetlistSong) => {
                   autoComplete="off"
                 />
               </div>
+            <div className="mb-1.5 flex shrink-0 flex-wrap items-center gap-1.5 text-xs">
+              <select aria-label="Filter by song history" className="min-h-9 min-w-0 max-w-full rounded-xl border border-gray-200 bg-white px-2 font-medium dark:border-white/10 dark:bg-gray-900"
+                value={songHistory ? historyFilter : 'all'} onChange={e => setHistoryFilter(e.target.value as HistoryFilter)} disabled={!songHistory}>
+                {Object.entries(historyFilters).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+              <select aria-label="Filter by library key" className="min-h-9 min-w-0 max-w-28 rounded-xl border border-gray-200 bg-white px-2 font-medium dark:border-white/10 dark:bg-gray-900"
+                value={keyFilter} onChange={e => setKeyFilter(e.target.value)}>
+                <option value="">All keys</option>
+                {pickerKeys.map(key => <option key={key} value={key}>Key {key}</option>)}
+              </select>
+              <label className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 font-medium">
+                <input type="checkbox" className="size-4 accent-emerald-600" checked={completeOnly} onChange={e => setCompleteOnly(e.target.checked)} />
+                Artist &amp; lyrics
+              </label>
+              <span role="status" className="ml-auto text-gray-600 dark:text-white/65">{pickerResults.length} {pickerResults.length === 1 ? 'song' : 'songs'}</span>
+              {hasPickerFilters && <button className="min-h-9 px-1 font-bold text-emerald-700 dark:text-emerald-300" type="button" onClick={resetSongFilters}>Reset</button>}
+            </div>
             <div
+              key={JSON.stringify([songSearch, historyFilter, keyFilter, completeOnly])}
               data-setlist-song-scroll="true"
               tabIndex={0}
               aria-label="Available songs"
               className="no-scrollbar min-h-0 flex-1 touch-pan-y space-y-0.5 overflow-y-auto overscroll-contain outline-none [-webkit-overflow-scrolling:touch] sm:space-y-1"
             >
-              {songs
-                .filter(s => !setlistSongs.some(ss => ss.song_id === s.id) && !setlistBuilderSongs.some(draft => draft.song_id === s.id))
-                .filter(s => {
-                  const q = songSearch.trim().toLowerCase();
-                  if (!q) return true;
-                  return (
-                    s.title.toLowerCase().includes(q) ||
-                    (s.artist && s.artist.toLowerCase().includes(q))
-                  );
-                })
-                .map(song => {
-                  const usage = songUsage[song.id];
-                  const projection = projectSongReadinessForEvent(usage?.lastDate, setlistEvent!.event_date, setlistEvent!.event_type);
-                  const eventDateLabel = format(parseISO(setlistEvent!.event_date), 'MMM d');
+              {pickerResults.map(({ song, reuse, missing }) => {
                   const proposalReservation = songProposalReservations[song.id];
                   return (
                     <div
@@ -7884,11 +7664,15 @@ const openLyricsModal = (ss: SetlistSong) => {
                               </span>
                             )}
                           </div>
+                          {missing.includes('lyrics') && <p className="mt-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">Needs lyrics</p>}
                         </div>
                       </button>
-                      <button aria-haspopup="dialog"
-                        type="button"
-                        onClick={() => {
+                      <SongReuseBadge
+                        introducing={introducing.has(song.id)}
+                        title={song.title}
+                        status={reuse}
+                        className="mt-0.5"
+                        onOpen={() => {
                           setReadinessDetailsReturnToPicker(true);
                           setShowSetlist(false);
                           setReadinessDetailsSong({
@@ -7897,31 +7681,15 @@ const openLyricsModal = (ss: SetlistSong) => {
                             youtubeUrl: song.youtube_url || null,
                           });
                         }}
-                        className={`mt-0.5 inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[9px] font-bold ring-1 transition-[filter,transform] hover:brightness-110 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 sm:px-2 sm:py-1 sm:text-[10px] ${projection.meetsRule
-                          ? 'bg-green-50 text-green-700 ring-green-200/70 dark:bg-green-950/60 dark:text-green-300 dark:ring-green-700/40'
-                          : 'bg-red-50 text-red-700 ring-red-200/70 dark:bg-red-950/60 dark:text-red-300 dark:ring-red-700/40'}`}
-                        title={projection.isExempt ? `${setlistEvent!.event_type} is exempt from the ${SONG_READINESS_RULE_DAYS}-day rule` : projection.daysAtTarget === null ? `New song; meets the rule by ${eventDateLabel}` : `${projection.daysAtTarget} days since last approved use by ${eventDateLabel}`}
-                        aria-label={`Open readiness details for ${song.title}: ${projection.isExempt ? 'Exempt' : projection.meetsRule ? 'Meets' : `${projection.shortfallDays}d short`} · ${eventDateLabel}`}
-                      >
-                        {projection.meetsRule ? <CheckCircle className="h-3.5 w-3.5 shrink-0" /> : <AlertTriangle className="h-3.5 w-3.5 shrink-0" />}
-                        <span>{projection.isExempt ? 'Exempt' : projection.meetsRule ? 'Meets' : `${projection.shortfallDays}d short`} · {eventDateLabel}</span>
-                      </button>
+                      />
                     </div>
                   );
                 })}
-              {songs
-                .filter(s => !setlistSongs.some(ss => ss.song_id === s.id) && !setlistBuilderSongs.some(draft => draft.song_id === s.id))
-                .filter(s => {
-                  const q = songSearch.trim().toLowerCase();
-                  if (!q) return true;
-                  return (
-                    s.title.toLowerCase().includes(q) ||
-                    (s.artist && s.artist.toLowerCase().includes(q))
-                  );
-                }).length === 0 && (
-                <p className="text-center text-sm text-gray-400 py-4">
-                  {songSearch.trim() ? 'No songs found' : 'No more songs available'}
-                </p>
+              {pickerResults.length === 0 && (
+                <div className="py-4 text-center text-sm text-gray-600 dark:text-gray-400">
+                  <p>{hasPickerFilters ? 'No songs match these filters.' : 'No more songs available'}</p>
+                  {hasPickerFilters && <button type="button" className="btn-secondary mt-2 text-xs" onClick={resetSongFilters}>Show all songs</button>}
+                </div>
               )}
             </div>
           </div>
@@ -8002,41 +7770,22 @@ const openLyricsModal = (ss: SetlistSong) => {
               <button
                 type="button"
                 onClick={confirmAddSong}
-                disabled={!songGuideReviewed || !songConfig.category || !songConfig.artist.trim() || addingSetlistSong || selectedSongConfigProjection?.meetsRule === false}
-                className={selectedSongConfigProjection?.meetsRule === false
-                  ? 'inline-flex min-h-12 min-w-0 w-full cursor-not-allowed items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-red-300 bg-red-50 px-3 text-[11px] font-black text-red-700 opacity-100 shadow-none dark:border-red-500/35 dark:bg-red-500/[0.12] dark:text-red-200 sm:min-h-11 sm:w-auto sm:min-w-40 sm:text-xs'
-                  : 'btn-primary min-h-12 min-w-0 w-full justify-center whitespace-nowrap px-3 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-11 sm:w-auto sm:min-w-40'}
-                title={selectedSongConfigProjection?.meetsRule === false
-                  ? `Not ready for this event — ${selectedSongConfigProjection.shortfallDays} days short`
-                  : undefined}
+                disabled={!songGuideReviewed || !songConfig.category || !songConfig.artist.trim() || addingSetlistSong}
+                className="btn-primary min-h-12 min-w-0 w-full justify-center whitespace-nowrap px-3 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-11 sm:w-auto sm:min-w-40"
               >
                 {addingSetlistSong
                   ? 'Adding...'
-                  : selectedSongConfigProjection?.meetsRule === false
-                    ? <><Lock className="h-3.5 w-3.5 shrink-0" /> Locked · {selectedSongConfigProjection.shortfallDays}d short</>
-                    : setlistBuilderActive
-                      ? (setlistBuilderSongs.some(draft => draft.song_id === selectedSongForConfig) ? 'Update Selection' : 'Add to Selection')
-                      : 'Add to Setlist'}
+                  : setlistBuilderActive
+                    ? (setlistBuilderSongs.some(draft => draft.song_id === selectedSongForConfig) ? 'Update Selection' : 'Add to Selection')
+                    : 'Add to Setlist'}
               </button>
             </div>
           )}
         >
           <div className="space-y-4">
-            {selectedSongConfigSong && selectedSongConfigProjection && (() => {
-              const eventDateLabel = format(parseISO(setlistEvent!.event_date), 'MMM d, yyyy');
-              const readyDateLabel = selectedSongConfigProjection.readyDate
-                ? format(parseISO(selectedSongConfigProjection.readyDate), 'MMM d, yyyy')
-                : null;
-              const readiness = getSongReadinessBadge(selectedSongConfigUsage, setlistEvent!.event_date, setlistEvent!.event_type);
-              const ReadinessIcon = readiness.Icon;
-              const lyricsSource = getSongLyricsSource(selectedSongConfigSong);
-              const explanation = selectedSongConfigProjection.isExempt
-                ? `${setlistEvent!.event_type} setlists are exempt from the ${SONG_READINESS_RULE_DAYS}-day song reuse rule.`
-                : selectedSongConfigProjection.daysAtTarget === null
-                ? `No earlier approved use was found before ${eventDateLabel}. New or never-used songs meet the ${SONG_READINESS_RULE_DAYS}-day rule.`
-                : selectedSongConfigProjection.meetsRule
-                  ? `${selectedSongConfigProjection.daysAtTarget} days will have passed since the last approved use. That clears the ${SONG_READINESS_RULE_DAYS}-day rule by ${selectedSongConfigProjection.daysAtTarget - SONG_READINESS_RULE_DAYS} days.`
-                  : `Only ${selectedSongConfigProjection.daysAtTarget} days will have passed since the last approved use. The song needs ${selectedSongConfigProjection.shortfallDays} more days and becomes ready on ${readyDateLabel}.`;
+            {selectedSongConfigSong && (() => {
+              const reuse = songReuse(selectedSongConfigSong.id);
+              const lyricsSource = selectedSongConfigSong.lyrics_source ?? getSongLyricsSource(selectedSongConfigSong);
 
               return (
                 <div className="rounded-2xl border border-gray-200/80 bg-gray-50/80 p-3 dark:border-white/[0.08] dark:bg-white/[0.035]">
@@ -8047,17 +7796,14 @@ const openLyricsModal = (ss: SetlistSong) => {
                       className="h-16 w-16 shrink-0 rounded-xl"
                     />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-black text-gray-950 dark:text-white">
+                      <p className="break-words text-sm font-black text-gray-950 dark:text-white">
                         {selectedSongConfigSong.title || 'Untitled song'}
                       </p>
                       <p className={`mt-0.5 truncate text-xs font-semibold ${selectedSongConfigSong.artist?.trim() ? 'text-gray-500 dark:text-white/45' : 'text-amber-600 dark:text-amber-400'}`}>
                         {selectedSongConfigSong.artist?.trim() || 'Artist required'}
                       </p>
                       <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                        <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[9px] font-bold ring-1 ${readiness.className}`}>
-                          <ReadinessIcon className="h-3 w-3" />
-                          {readiness.label}
-                        </span>
+                        <SongReuseBadge introducing={introducing.has(selectedSongConfigSong.id)} status={reuse} title={selectedSongConfigSong.title} />
                         <span className={`rounded-full px-2 py-1 text-[9px] font-bold ${
                           lyricsSource === 'missing'
                             ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/45 dark:text-amber-300'
@@ -8066,65 +7812,19 @@ const openLyricsModal = (ss: SetlistSong) => {
                           {lyricsSource === 'saved' ? 'Lyrics saved' : lyricsSource === 'chart' ? 'Lyrics from chart' : 'Lyrics missing'}
                         </span>
                         <span className={`rounded-full px-2 py-1 text-[9px] font-bold ${
-                          selectedSongConfigSong.chordpro_text
+                          (selectedSongConfigSong.chart_on_file || selectedSongConfigSong?.chordpro_text)
                             ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/45 dark:text-emerald-300'
                             : 'bg-gray-100 text-gray-500 dark:bg-white/[0.06] dark:text-white/45'
                         }`}>
-                          {selectedSongConfigSong.chordpro_text ? 'Chart available' : 'No chart'}
+                          {(selectedSongConfigSong.chart_on_file || selectedSongConfigSong?.chordpro_text) ? 'Chart available' : 'No chart'}
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  <div className={`mt-3 rounded-xl p-3 ring-1 ${
-                    selectedSongConfigProjection.meetsRule
-                      ? 'bg-emerald-50 text-emerald-950 ring-emerald-200/80 dark:bg-emerald-950/35 dark:text-emerald-100 dark:ring-emerald-800/50'
-                      : 'bg-red-50 text-red-950 ring-red-200/80 dark:bg-red-950/35 dark:text-red-100 dark:ring-red-800/50'
-                  }`}>
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-[9px] font-black uppercase tracking-[0.14em] opacity-60">Why this status</p>
-                      {!selectedSongConfigProjection.meetsRule && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[8px] font-black uppercase tracking-[0.08em] text-red-700 dark:bg-red-500/15 dark:text-red-200">
-                          <Lock className="h-2.5 w-2.5" /> Cannot add
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-1.5 text-[11px] font-semibold leading-relaxed">{explanation}</p>
+                  <div className="mt-3">
+                    <SongReuseDetails status={reuse} eventDate={reuseTarget.event_date} />
                   </div>
-
-                  <div className="mt-2 grid grid-cols-3 gap-1.5">
-                    <div className="rounded-lg bg-gray-100 px-2 py-2 dark:bg-white/[0.045]">
-                      <p className="text-[8px] font-black uppercase tracking-[0.1em] text-gray-400 dark:text-white/35">Last used</p>
-                      <p className="mt-0.5 text-[10px] font-bold leading-tight text-gray-800 dark:text-white/80">
-                        {selectedSongConfigUsage ? format(parseISO(selectedSongConfigUsage.lastDate), 'MMM d, yyyy') : 'Never'}
-                      </p>
-                    </div>
-                    <div className="rounded-lg bg-gray-100 px-2 py-2 dark:bg-white/[0.045]">
-                      <p className="text-[8px] font-black uppercase tracking-[0.1em] text-gray-400 dark:text-white/35">Ready date</p>
-                      <p className="mt-0.5 text-[10px] font-bold leading-tight text-gray-800 dark:text-white/80">{readyDateLabel || 'Already ready'}</p>
-                    </div>
-                    <div className="rounded-lg bg-gray-100 px-2 py-2 dark:bg-white/[0.045]">
-                      <p className="text-[8px] font-black uppercase tracking-[0.1em] text-gray-400 dark:text-white/35">This event</p>
-                      <p className="mt-0.5 text-[10px] font-bold leading-tight text-gray-800 dark:text-white/80">{eventDateLabel}</p>
-                    </div>
-                  </div>
-
-                  {selectedSongConfigUsage && (
-                    <div className="mt-2 flex items-center gap-2 rounded-xl border border-gray-200/70 bg-white/70 px-2.5 py-2 dark:border-white/[0.07] dark:bg-black/15">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-600 dark:bg-brand-950/50 dark:text-brand-300">
-                        <Calendar className="h-3.5 w-3.5" />
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-[8px] font-black uppercase tracking-[0.12em] text-gray-400 dark:text-white/35">Last approved use</p>
-                        <p className="truncate text-[11px] font-black text-gray-800 dark:text-white/80">
-                          {selectedSongConfigUsage.eventTitle}
-                        </p>
-                        <p className="text-[9px] font-semibold text-gray-500 dark:text-white/40">
-                          {selectedSongConfigUsage.eventType} · {format(parseISO(selectedSongConfigUsage.lastDate), 'MMM d, yyyy')}
-                        </p>
-                      </div>
-                    </div>
-                  )}
                 </div>
               );
             })()}

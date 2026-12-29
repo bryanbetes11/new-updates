@@ -1,4 +1,7 @@
 import { isDesktopLayout } from './hooks/usePhoneLayout';
+import { isDesktopApp } from './lib/desktopPlatform';
+import { isStandalonePwa } from './lib/device';
+import { isNativeApp } from './lib/nativePlatform';
 import { DesktopNotificationBridge } from './components/DesktopNotificationBridge';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -48,6 +51,7 @@ import {
   serviceModeResumePath,
 } from "./lib/serviceModeResume";
 
+const WorshipWelcome = lazy(() => import("./pages/WorshipWelcome"));
 const Login = lazy(() =>
   import("./pages/Login").then(({ Login }) => ({ default: Login })),
 );
@@ -274,6 +278,7 @@ function ServiceModeResumeRedirect() {
   useEffect(() => {
     if (loading || hasTriedServiceModeResume.current) return;
     hasTriedServiceModeResume.current = true;
+    if (location.pathname === "/landing") return;
 
     if (!canUseServiceModePilot) {
       clearActiveServiceMode();
@@ -313,8 +318,21 @@ function getBrowserStorage() {
   }
 }
 
+function WelcomeLoader() {
+  return (
+    <div className="grid min-h-screen place-items-center bg-[#131713]" role="status">
+      <img src="/worship/icon.png" width="56" height="56" alt="Opening MCJC Worship" />
+    </div>
+  );
+}
+
+function isPublicWelcomePath(path: string) {
+  return path === "/landing" || (path === "/" && !isNativeApp() && !isDesktopApp() && !isStandalonePwa());
+}
+
 function StartupGate({ children }: { children: ReactNode }) {
-  const { loading } = useAuth();
+  const { loading, user } = useAuth();
+  const { pathname } = useLocation();
   const [minimumDisplayElapsed, setMinimumDisplayElapsed] = useState(isDesktopLayout);
 
   useEffect(() => {
@@ -323,13 +341,24 @@ function StartupGate({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(timer);
   }, [minimumDisplayElapsed]);
 
+  // Keep the app splash for installed clients and signed-in members.
+  if (pathname === "/landing") return children;
+  if (!user && isPublicWelcomePath(pathname) && !isPasswordRecoveryUrl()) {
+    if (loading) return <WelcomeLoader />;
+    return children;
+  }
   if (loading || !minimumDisplayElapsed) return <StartupScreen />;
   return children;
 }
 
 function RootRedirect() {
   const { user, hasOrganization } = useAuth();
-  if (!user) return <Navigate to="/login" replace />;
+  const { pathname } = useLocation();
+  if (!user) {
+    return isPublicWelcomePath(pathname) && !isPasswordRecoveryUrl()
+      ? <WorshipWelcome />
+      : <Navigate to="/login" replace />;
+  }
   if (!hasOrganization) return <Navigate to="/create-church" replace />;
   const storage = getBrowserStorage();
   const target = storage ? getLastAppRoute(storage, user.id) : "/dashboard";
@@ -522,7 +551,10 @@ export default function App() {
                 applying={applyingUpdate}
               />
               <Routes>
-              <Route path="/" element={<RootRedirect />} />
+              <Route element={<Suspense fallback={<WelcomeLoader />}><Outlet /></Suspense>}>
+                <Route path="/" element={<RootRedirect />} />
+                <Route path="/landing" element={<WorshipWelcome />} />
+              </Route>
               <Route path="/download/android" element={<AndroidDownload />} />
               <Route
                 path="/platform"
@@ -534,7 +566,6 @@ export default function App() {
               />
               <Route element={<Layout />}>
                 <Route element={<RouteLoadingBoundary />}>
-                  <Route path="/landing" element={<Navigate to="/login" replace />} />
                   <Route path="/login" element={<LoginRoute />} />
                   <Route path="/reset-password" element={<ResetPassword />} />
                   <Route path="/auth/confirm" element={<AuthConfirm />} />

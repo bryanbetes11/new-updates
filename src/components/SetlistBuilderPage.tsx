@@ -7,6 +7,7 @@ import { ArrowLeft, BookOpen, ChevronDown, ShieldCheck, X } from 'lucide-react';
 
 
 export function SetlistBuilderPage({ title, onBack, children, footer, error }: { title: string; onBack: () => void; children: ReactNode; footer: ReactNode; error?: string }) {
+  const [guideOpen, setGuideOpen] = useState(() => typeof window === 'undefined' || window.matchMedia('(min-height: 760px)').matches);
   const [activeRole, setActiveRole] = useState('Opening');
   const roleColors: Record<string, string> = { Opening: 'bg-sky-100 text-sky-800 dark:bg-sky-300/15 dark:text-sky-200', Praise: 'bg-amber-100 text-amber-800 dark:bg-amber-300/15 dark:text-amber-200', Worship: 'bg-violet-100 text-violet-800 dark:bg-violet-300/15 dark:text-violet-200', Closing: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-300/15 dark:text-emerald-200' };
   const roleCaptions: Record<string, string> = { Opening: 'Who God is', Praise: 'Celebrate Him', Worship: 'What Christ has done', Closing: 'Our response' };
@@ -39,11 +40,12 @@ export function SetlistBuilderPage({ title, onBack, children, footer, error }: {
     </header>
     <div className="setlist-builder-content no-scrollbar flex min-h-0 flex-1 flex-col overflow-hidden"><div className="setlist-builder-workspace mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col p-4 md:p-6">
       <section aria-label="Song category guide" className="shrink-0 rounded-2xl border border-black/[0.08] bg-white dark:border-white/10 dark:bg-[#181d1b]">
-        <div className="flex items-center gap-3 px-3 py-2">
+        <button type="button" aria-expanded={guideOpen} aria-controls="song-role-guide" onClick={() => setGuideOpen(value => !value)} className="flex w-full items-center gap-3 px-3 py-2 text-left">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-300/10 dark:text-emerald-200"><BookOpen className="h-4 w-4" /></span>
           <span className="flex-1"><span className="block text-sm font-bold">Choose with purpose</span><span className="mt-0.5 block text-xs text-gray-500 dark:text-gray-400">A guide for each part of the service</span></span>
-        </div>
-        <div className="px-3 pb-2.5">
+          <ChevronDown className={`size-4 shrink-0 transition-transform ${guideOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+        </button>
+        <div id="song-role-guide" hidden={!guideOpen} className="px-3 pb-2.5">
           <div className="grid grid-cols-4 gap-1 rounded-xl bg-gray-100 p-1 dark:bg-black/20 md:hidden" role="group" aria-label="Song roles">
             {Object.keys(SONG_ROLE_GUIDE).map(role => <button key={role} type="button" aria-pressed={activeRole===role} onClick={()=>setActiveRole(role)} className={`min-h-11 rounded-lg px-1 text-xs font-bold transition-colors ${activeRole===role ? roleColors[role] : 'text-gray-500 hover:bg-black/5 dark:text-gray-400 dark:hover:bg-white/5'}`}>{role}</button>)}
           </div>

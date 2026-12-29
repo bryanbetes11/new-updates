@@ -1,0 +1,387 @@
+@font-face {
+  font-family: Worship Sans;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/worship/dm-sans-latin-standard-normal.woff2') format('woff2');
+}
+
+/* The team shell traps overscroll on body. Here the document owns the scroll. */
+body:has(.worship-welcome) {
+  overflow: visible;
+  overscroll-behavior-y: auto;
+}
+html:has(.worship-welcome) { scrollbar-width: auto; }
+html:has(.worship-welcome)::-webkit-scrollbar { display: block; }
+
+.worship-welcome {
+  --pine: #182b25;
+  --deep: #0b2d28;
+  --paper: #fffefa;
+  --sand: #f6f4ed;
+  --honey: #ffcc76;
+  --bronze: #80521d;
+  --rule: #18392c38;
+  --sans: 'Worship Sans', sans-serif;
+  background: var(--paper);
+  color: var(--pine);
+  color-scheme: light;
+  font: 420 1.08rem/1.64 'Worship Sans', sans-serif;
+  font-feature-settings: normal;
+  text-align: left;
+  overflow: clip;
+}
+.ww-wrap { width: min(86%, 1300px); margin-inline: auto; }
+.worship-welcome :is(button, a, summary) { transition: background .2s, color .2s, border-color .2s; }
+.worship-welcome :is(button, a, summary):focus-visible { outline: solid 3px currentColor; outline-offset: 5px; }
+.worship-welcome [hidden] { display: none; }
+.ww-mark { width: 1.18em; height: 1.18em; flex: none; }
+.ww-hero, .ww-visit, .worship-welcome footer { background: var(--pine); color: var(--paper); }
+.ww-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: #131713;
+  color: white;
+}
+.ww-hero-photo {
+  position: absolute;
+  z-index: -2;
+  inset: 0 0 0 auto;
+  width: 79%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 48%;
+}
+.ww-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background:
+    linear-gradient(90deg, #131713 0%, #131713 21%, rgba(19,23,19,.86) 28%, rgba(19,23,19,.35) 49%, transparent 68%),
+    linear-gradient(180deg, rgba(5,9,5,.63), rgba(5,9,5,.05) 32%, transparent 67%, rgba(5,9,5,.17));
+}
+.ww-header, .worship-welcome footer .ww-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2rem;
+  font-size: .98rem;
+  font-weight: 540;
+}
+.ww-header {
+  min-height: clamp(84px, 7.2vw, 110px);
+  padding-top: env(safe-area-inset-top);
+  position: relative;
+  z-index: 2;
+  border-bottom: 1px solid #ffffff42;
+}
+.ww-brand, .ww-header nav, .ww-header nav a, .ww-team, .ww-button, .ww-text, .ww-calendar, .ww-more,
+.ww-place > *, .worship-welcome footer a {
+  display: inline-flex;
+  align-items: center;
+  gap: .6em;
+}
+.ww-brand {
+  font: 800 1.6rem/1 var(--sans);
+  letter-spacing: -.032em;
+  gap: .45em;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.ww-brand span span { font-weight: 490; }
+.ww-brand img { border-radius: 10px; }
+.ww-header nav { gap: clamp(1.6rem, 3.1vw, 3.3rem); }
+.ww-header nav a { min-height: 44px; }
+.ww-header nav a:hover, .ww-hero .ww-text:hover, .worship-welcome footer a:hover { color: var(--honey); }
+.ww-header .ww-toggle { display: none; }
+.ww-team, .ww-calendar {
+  justify-content: center;
+  font-size: .95rem;
+  font-weight: 620;
+  min-height: 46px;
+  padding: .55rem 1.25rem;
+  border: 1px solid #f9e9c891;
+  border-radius: 100px;
+  white-space: nowrap;
+}
+.ww-team:hover { background: var(--paper); color: var(--pine); }
+.ww-team .ww-mark { color: var(--honey); }
+.ww-team:hover .ww-mark { color: var(--pine); }
+.ww-intro {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: clamp(555px, 45vw, 755px);
+  padding-block: clamp(58px, 5.5vw, 110px) clamp(68px, 7vw, 142px);
+}
+.ww-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  font: 720 .78rem/1.4 'Worship Sans', sans-serif;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  color: var(--bronze);
+}
+.ww-hero .ww-eyebrow, .ww-visit .ww-eyebrow { color: var(--honey); }
+.ww-hero .ww-eyebrow::before { content: ''; width: 2.25rem; height: 2px; background: currentColor; }
+.ww-hero h1 {
+  font: 725 clamp(5.2rem, 8.6vw, 8.5rem)/.96 var(--sans);
+  letter-spacing: -.029em;
+  word-spacing: .035em;
+  margin: .2em 0 .25em -.04em;
+}
+.ww-lede {
+  font-size: clamp(1.06rem, 1.45vw, 1.34rem);
+  max-width: 22em;
+  color: #faf8f2;
+  line-height: 1.55;
+}
+.ww-actions { display: flex; align-items: center; gap: clamp(1.25rem, 2.5vw, 2.6rem); margin-top: 2.15rem; }
+.ww-button, .ww-text, .ww-more {
+  font-size: 1rem;
+  font-weight: 670;
+  line-height: 1.35;
+}
+.ww-button {
+  padding: 1.05rem 1.7rem;
+  border-radius: 99px;
+  background: var(--honey);
+  color: var(--deep);
+  gap: 1.2rem;
+}
+.ww-button:hover { background: #ffda93; }
+.ww-hero .ww-button:focus-visible, .ww-visit .ww-button:focus-visible { outline-color: var(--paper); }
+.ww-text { padding-block: .5rem; border-bottom: 1px solid; }
+.ww-hero .ww-text { border-color: #f7c36ca8; }
+.ww-hero .ww-text .ww-mark { color: var(--honey); }
+.ww-services { background: var(--sand); border-bottom: 1px solid var(--rule); }
+.ww-service { display: flex; align-items: center; gap: 1.55rem; padding-block: 2.2rem; }
+.ww-church { width: clamp(58px, 5.4vw, 82px); color: var(--pine); }
+.ww-when { flex: 1; }
+.ww-when :is(p, time) {
+  display: block;
+  font: 660 clamp(1.55rem, 2.02vw, 2.1rem)/1.22 var(--sans);
+  letter-spacing: -.04em;
+  margin-top: .22em;
+}
+.ww-place {
+  display: grid;
+  gap: .38rem;
+  width: 27%;
+  padding-left: clamp(1.5rem, 4vw, 4rem);
+  border-left: 1px solid var(--rule);
+  font-size: 1rem;
+  font-weight: 540;
+}
+.ww-place small { font-size: .75em; margin-left: -.26rem; }
+.ww-place .ww-mark:last-child { width: .88em; }
+.ww-place a:hover, .ww-more:hover, .ww-faq .ww-text:hover { color: var(--bronze); }
+.ww-calendar { border-color: #16433894; padding-inline: 1.1rem; }
+.ww-calendar:hover { background: var(--pine); color: var(--paper); }
+.ww-more { padding: .75rem .2rem; font-size: .95rem; }
+.ww-more[aria-expanded="true"] svg { transform: rotate(180deg); }
+.ww-services li { display: flex; align-items: center; justify-content: space-between; padding-block: 1rem; border-top: 1px solid var(--rule); }
+.ww-services li strong { display: block; font-weight: 690; margin-bottom: .1rem; }
+.ww-services li time { display: flex; gap: 1.2rem; align-items: baseline; font-size: .95rem; }
+.ww-services li .ww-calendar { flex-shrink: 0; }
+.ww-services li time span { font-size: .95rem; font-weight: 450; }
+.ww-services li:last-child { padding-bottom: 2rem; }
+.ww-title { font: 700 clamp(2.9rem, 4.1vw, 4.3rem)/1.05 var(--sans); letter-spacing: -.028em; margin: .31em 0; text-wrap: balance; }
+.ww-ministry, .ww-faq, .ww-visit .ww-wrap {
+  display: grid;
+  grid-template-columns: 44% 1fr;
+  gap: 9%;
+  align-items: center;
+  padding-block: clamp(5rem, 9vw, 9rem);
+}
+.ww-ministry { position: relative; }
+.ww-ministry > div { grid-column: 2; }
+.ww-art { position: absolute; top: 50%; left: 0; transform: translateY(-50%); width: 44%; }
+.ww-art img { width: 100%; aspect-ratio: .93; object-fit: cover; border-radius: 6px; }
+.ww-list { margin-top: 2.1rem; border-top: 1px solid var(--rule); }
+.ww-list > * { border-bottom: 1px solid var(--rule); }
+.ww-list :is(summary, button) {
+  font: 600 1.16rem/1.4 'Worship Sans', sans-serif;
+  display: flex;
+  cursor: pointer;
+  list-style: none;
+  width: 100%;
+  text-align: left;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  padding-block: 1.22rem;
+}
+.ww-list summary::-webkit-details-marker { display: none; }
+.ww-list details[open] svg { transform: rotate(45deg); }
+.ww-list button[aria-expanded="true"] { cursor: default; color: var(--bronze); }
+.ww-list :is(button, summary):hover { color: var(--bronze); }
+.ww-list p { font-size: 1rem; padding: 0 1.5rem 1.45rem 0; }
+.ww-visit { position: relative; isolation: isolate; }
+.ww-visit .ww-wrap, .ww-faq { align-items: start; padding-block: clamp(4rem, 7.5vw, 7.8rem); }
+.ww-visit .ww-button, .ww-faq .ww-text { margin-top: 1.2rem; }
+.ww-tips h3 { font: 640 1.45rem/1.3 var(--sans); letter-spacing: -.03em; }
+.ww-tips p { margin-top: .5rem; color: #eef1e4; }
+.ww-tips p + h3 { margin-top: 1.75rem; }
+.ww-tips a { color: var(--honey); text-decoration: underline; text-underline-offset: .2em; }
+.ww-faq .ww-list { margin-top: 0; }
+.ww-invite {
+  color: #fff;
+  padding: clamp(4rem, 7.4vw, 9rem) max(7%, (100vw - 1300px) / 2);
+  background: linear-gradient(90deg, rgba(8,14,12,.97), rgba(8,14,12,.77) 36%, rgba(8,14,12,.04) 85%),
+    url('/worship/musicians.webp') 50% 46% / cover no-repeat;
+}
+.ww-invite .ww-title { max-width: 9em; margin-top: 0; }
+.ww-invite p { max-width: 24em; }
+.ww-invite .ww-button { margin-top: 1.6rem; }
+.ww-invite .ww-button:focus-visible { outline-color: white; }
+
+.worship-welcome footer .ww-wrap { padding-block: 2rem; }
+.worship-welcome footer .ww-brand { margin-right: auto; }
+.worship-welcome footer .ww-team:hover { color: var(--pine); }
+.worship-welcome footer .ww-credits {
+  font-size: .84rem;
+  color: #d3ded7;
+  border-top: 1px solid #ffffff33;
+  padding-block: 1.1rem calc(1.1rem + env(safe-area-inset-bottom));
+}
+.ww-credits summary { cursor: pointer; }
+.ww-credits p { margin-top: .6rem; }
+.ww-credits a { text-decoration: underline; text-underline-offset: 3px; }
+.ww-credits > a { margin: .6rem 1.1rem 0 0; }
+@media (max-width: 1160px) {
+  .ww-wrap { width: 89%; }
+  .ww-hero h1 { font-size: 8.4vw; }
+  .ww-service { gap: 1rem; }
+  .ww-place { width: 23%; padding-left: 1.7rem; }
+  .ww-brand { font-size: 1.57rem; }
+  .ww-header, .worship-welcome footer .ww-wrap { gap: 1rem; font-size: .9rem; }
+  .ww-header nav { gap: 1.45rem; }
+  .ww-header .ww-brand img { width: 38px; }
+  .ww-lede { max-width: 21em; }
+}
+@media (max-width: 980px) {
+  .ww-header .ww-toggle {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    font-size: 1.15rem;
+    margin-right: -9px;
+    order: 3;
+  }
+  .ww-header nav { display: none; }
+  .ww-header nav.is-open {
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 100vw;
+    padding: .65rem 5.5% 1.5rem;
+    display: grid;
+    gap: 0;
+    font-size: 1.1rem;
+    background: var(--pine);
+    border-bottom: 1px solid #f7c36c8c;
+    box-shadow: 0 18px 24px #001a1633;
+  }
+  .ww-header nav a { padding-block: .8rem; border-top: 1px solid #fae8c429; }
+  .ww-header .ww-brand { margin-right: auto; }
+  .ww-actions { gap: 1.15rem; margin-top: 1.6rem; }
+  .ww-button { padding: .95rem 1.2rem; gap: .75rem; }
+  .ww-button, .ww-text { font-size: .94rem; }
+  .ww-lede { font-size: 1rem; max-width: 19.5rem; }
+  .ww-intro { min-height: 500px; }
+  .ww-hero-photo { width: 78%; object-position: 39% center; }
+  .ww-eyebrow { font-size: .7rem; gap: .65rem; }
+  .ww-service { display: grid; grid-template-columns: auto 1fr auto; gap: .35rem 1.2rem; padding-block: 1.7rem; }
+  .ww-church { grid-row: span 2; }
+  .ww-when { align-self: end; }
+  .ww-place { display: flex; gap: 1rem; border: 0; padding-left: 0; width: auto; font-size: .92rem; grid-column: 2; align-self: start; }
+  .ww-service .ww-calendar { grid-row: 1; grid-column: 3; }
+  .ww-service .ww-more { justify-self: center; padding-block: .35rem; }
+  .ww-ministry { grid-template-columns: 40% 1fr; gap: 7%; }
+  .ww-art { width: 40%; }
+  .ww-title { font-size: 2.95rem; }
+  .ww-faq, .ww-visit .ww-wrap { grid-template-columns: 39% 1fr; gap: 6%; }
+  .worship-welcome { font-size: 1rem; }
+  .ww-list :is(summary, button) { font-size: 1.05rem; }
+  .worship-welcome footer .ww-wrap { flex-wrap: wrap; }
+}
+@media (max-width: 760px) {
+  .ww-header { min-height: calc(72px + env(safe-area-inset-top)); gap: .6rem; }
+  .ww-header .ww-brand { font-size: clamp(1rem, 4.8vw, 1.42rem); }
+  .ww-header .ww-brand img { width: 32px; height: 32px; border-radius: 8px; }
+  .ww-header .ww-team { min-height: 38px; padding: .55rem .76rem; gap: .45rem; font-size: .8rem; }
+  .ww-hero-photo { width: 100%; height: 75%; object-position: 49% 34%; }
+  .ww-hero::before {
+    background: linear-gradient(180deg, rgba(8,12,11,.72), transparent 26%, rgba(19,23,19,.1) 36%, rgba(19,23,19,.88) 63%, #131713 75%);
+  }
+  .ww-intro { min-height: min(115vw, 780px); align-items: flex-end; padding-block: clamp(200px, 54vw, 360px) 3rem; }
+  .ww-hero h1 { font-size: clamp(3.65rem, 16.2vw, 5.65rem); margin: .25em 0 .31em -.04em; }
+  .ww-hero .ww-eyebrow { font-size: .67rem; }
+  .ww-lede { max-width: 24em; text-wrap: pretty; }
+  .ww-actions { gap: 1.5rem; }
+  .ww-church { width: 54px; }
+  .ww-invite {
+    padding: 11rem 5.5% 3.4rem;
+    background-image: linear-gradient(0deg, rgba(8,14,12,.95), rgba(8,14,12,.73) 50%, rgba(8,14,12,.06)), url('/worship/musicians.webp');
+  }
+  .ww-service { display: flex; flex-wrap: wrap; gap: 1rem 1.2rem; }
+  .ww-when { align-self: center; }
+  .ww-service .ww-place { width: 100%; }
+  .ww-services li { gap: .75rem; }
+  .ww-services li time { display: grid; gap: .15rem; font-size: .86rem; }
+  .ww-services li time span { font-size: .86rem; }
+  .ww-ministry, .ww-faq, .ww-visit .ww-wrap { display: flex; flex-direction: column; align-items: stretch; padding-block: 4.3rem; gap: 2rem; }
+  .ww-title { font-size: clamp(2.25rem, 9.6vw, 3rem); }
+  .ww-ministry .ww-art {
+    position: static;
+    width: 100%;
+    transform: none;
+    margin-bottom: 1.1rem;
+  }
+  .ww-ministry .ww-art img { aspect-ratio: 1.6; object-position: center 40%; }
+  .ww-ministry .ww-list p { padding-right: 0; }
+  .ww-visit .ww-button, .ww-faq .ww-text { margin-top: .5rem; }
+  .worship-welcome footer .ww-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem .5rem; justify-items: start; }
+  .worship-welcome footer .ww-brand { grid-column: 1 / -1; }
+}
+@media (max-width: 550px) {
+  .ww-when :is(p, time) { font-size: clamp(1.38rem, 6.35vw, 1.85rem); }
+  .ww-service .ww-place { width: 100%; font-size: .88rem; gap: 1rem; flex-wrap: wrap; }
+  .ww-service .ww-more, .ww-calendar { font-size: .86rem; }
+  .ww-services li .ww-calendar { font-size: .78rem; padding-inline: .7rem; min-height: 42px; gap: .36rem; }
+  .ww-calendar { padding-inline: .96rem; }
+  .ww-hero-photo { height: 68%; }
+  .ww-hero::before { background: linear-gradient(180deg, rgba(8,12,11,.76), transparent 25%, rgba(19,23,19,.22) 36%, rgba(19,23,19,.88) 54%, #131713 68%); }
+}
+@media (max-width: 424px) {
+  .ww-header .ww-team { font-size: .76rem; padding-inline: .6rem; }
+  .ww-header { gap: .35rem; }
+  .ww-actions { gap: 1.1rem; }
+  .ww-actions :is(.ww-button, .ww-text) { font-size: .88rem; }
+  .ww-button { padding-inline: 1.1rem; }
+  .ww-service { gap: .9rem .8rem; }
+}
+@media (max-width: 374px) {
+  .ww-header .ww-team .ww-mark, .ww-services li .ww-mark { display: none; }
+  .ww-header .ww-brand { gap: .3em; font-size: .94rem; }
+  .ww-header .ww-brand img { width: 27px; height: 27px; }
+  .ww-header .ww-toggle { width: 36px; flex-shrink: 0; }
+  .ww-header .ww-team { padding-inline: .5rem; }
+  .ww-actions { gap: .88rem; }
+  .ww-actions :is(.ww-button, .ww-text) { white-space: nowrap; font-size: .81rem; gap: .5rem; }
+  .ww-actions .ww-button { padding-inline: .85rem; }
+  .ww-church { width: 40px; }
+  .ww-service .ww-place { gap: .6rem; font-size: .82rem; }
+  .ww-calendar, .ww-service .ww-more { font-size: .8rem; }
+  .ww-calendar { padding-inline: .75rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:has(.worship-welcome) { scroll-behavior: auto; }
+  .worship-welcome * { transition: none; }
+}

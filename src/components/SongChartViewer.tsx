@@ -26,6 +26,7 @@ import { usePersonalCapo } from '../hooks/usePersonalCapo';
 import { getCapoChartView } from '../lib/personalCapo';
 import { withChartNoteOccurrences } from '../lib/chartNoteOccurrences';
 import { GuitarCapoControl } from './GuitarCapoControl';
+import { splitChartSections, buildSectionOrderLookups } from '../lib/chartSections';
 import { ChordProLine, detectChordProKey, formatChordProForPlainEditor, parseChordPro, parseChordProMetadata, plainEditorSectionsToChordPro, plainEditorToChordPro, transposeChordPro } from '../lib/chordPro';
 
 const SECTION_TONES = [
@@ -383,55 +384,8 @@ interface EditableChartSection {
   body: string;
 }
 
-function normalizeSectionKey(label: string) {
-  return label
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '') || 'song';
-}
-
 function buildChartSections(lines: ChordProLine[]): ChartSection[] {
-  const sections: ChartSection[] = [];
-  const counts: Record<string, number> = {};
-  let current: ChartSection | null = null;
-  let pendingBlankCount = 0;
-
-  const startSection = (label: string) => {
-    const baseKey = normalizeSectionKey(label);
-    counts[baseKey] = (counts[baseKey] || 0) + 1;
-    current = {
-      key: `${baseKey}-${counts[baseKey]}`,
-      label,
-      tone: getSectionTone(label),
-      lines: [],
-    };
-    sections.push(current);
-  };
-
-  lines.forEach(line => {
-    if (line.type === 'blank') {
-      pendingBlankCount += 1;
-      return;
-    }
-
-    if (line.type === 'section') {
-      if (current && pendingBlankCount > 1) {
-        Array.from({ length: pendingBlankCount - 1 }).forEach(() => current?.lines.push({ type: 'blank' }));
-      }
-      pendingBlankCount = 0;
-      startSection(line.section || 'Section');
-      return;
-    }
-
-    if (!current) startSection('Song');
-    const activeSection = current;
-    if (!activeSection) return;
-    Array.from({ length: pendingBlankCount }).forEach(() => activeSection.lines.push({ type: 'blank' }));
-    pendingBlankCount = 0;
-    activeSection.lines.push(line);
-  });
-
-  return sections;
+  return splitChartSections(lines).map(section => ({ ...section, tone: getSectionTone(section.label) }));
 }
 
 function chordLinesToPlain(lines: ChordProLine[]) {
@@ -472,36 +426,6 @@ function resolveChartSourceKey(chordpro: string | null | undefined, fallbackSong
   const metadata = parseChordProMetadata(chordpro || '');
   const detectedKey = detectChordProKey(chordpro || '', metadata.key || fallbackSongKey || '');
   return metadata.key || fallbackSongKey || detectedKey || '';
-}
-
-function getSectionOrderPrefix(label: string) {
-  const normalized = label.toLowerCase();
-  if (normalized.includes('pre') && normalized.includes('chorus')) return 'PC';
-  if (normalized.includes('intro')) return 'I';
-  if (normalized.includes('interlude')) return 'I';
-  if (normalized.includes('verse')) return 'V';
-  if (normalized.includes('chorus')) return 'C';
-  if (normalized.includes('bridge')) return 'B';
-  if (normalized.includes('tag')) return 'T';
-  if (normalized.includes('outro')) return 'O';
-  if (normalized.includes('ending')) return 'E';
-  return (label.match(/[a-z0-9]/i)?.[0] || 'S').toUpperCase();
-}
-
-function buildSectionOrderLookups(sections: ChartSection[]) {
-  const counts: Record<string, number> = {};
-  const byCode = new Map<string, ChartSection>();
-  const codesByKey = new Map<string, string>();
-
-  sections.forEach(section => {
-    const prefix = getSectionOrderPrefix(section.label);
-    counts[prefix] = (counts[prefix] || 0) + 1;
-    const code = `${prefix}${counts[prefix]}`;
-    byCode.set(code, section);
-    codesByKey.set(section.key, code);
-  });
-
-  return { byCode, codesByKey };
 }
 
 function parseSectionOrderInput(input: string) {

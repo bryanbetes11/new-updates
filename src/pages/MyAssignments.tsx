@@ -7,6 +7,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { PageLoader } from '../components/LoadingSpinner';
 import { useRecoverableDraft } from '../hooks/useRecoverableDraft';
 import { draftRecoveryKey } from '../lib/draftRecovery';
+import { personalSchedule, assignmentCalendar } from '../lib/personalSchedule';
+import { saveBlobFile, isFileSaveCanceled } from '../lib/nativeFiles';
 import { compareEventSchedule } from '../lib/eventChronology';
 import { formatTime12Hour } from '../lib/timeFormat';
 import { SwapRequestModal } from '../components/SwapRequestModal';
@@ -17,9 +19,19 @@ import { EventDateChip } from '../components/EventDateChip';
 import { Modal } from '../components/Modal';
 import type { EventAssignment, SwapRequest } from '../types';
 
+function ConflictNote({ events }: { events?: NonNullable<EventAssignment['events']>[] }) {
+  if (!events?.length) return null;
+  return (
+    <span className="mt-2 flex items-start gap-1.5 text-xs font-medium text-amber-800 dark:text-amber-300">
+      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span>Overlaps with {events.map(event => `${event.title} (${formatTime12Hour(event.start_time)})`).join(', ')}</span>
+    </span>
+  );
+}
+
 type Filter = 'all' | 'confirmed' | 'pending' | 'declined';
 
-export function shouldShowInMyAssignments(assignment: EventAssignment, today: string) {
+function shouldShowInMyAssignments(assignment: EventAssignment, today: string) {
   const eventDate = assignment.events?.event_date;
   if (!eventDate) return false;
 
@@ -186,6 +198,18 @@ export function MyAssignments() {
 
   if (loading) return <PageLoader />;
 
+  const schedule = personalSchedule(assignments);
+  const exportCalendar = async () => {
+    try {
+      const { confirmed } = personalSchedule(assignments);
+      if (!confirmed.length) return toast('info', 'There are no upcoming confirmed dates.');
+      await saveBlobFile(new Blob([assignmentCalendar(confirmed)], { type: 'text/calendar;charset=utf-8' }), 'ServeSync-schedule.ics');
+      toast('success', 'Open the downloaded file in your calendar. Import again if your schedule changes.');
+    } catch (error) {
+      if (!isFileSaveCanceled(error)) toast('error', 'Could not save your calendar. Please try again.');
+    }
+  };
+
   const stats = {
     total:     assignments.length,
     confirmed: assignments.filter(a => a.status === 'confirmed').length,
@@ -242,6 +266,15 @@ export function MyAssignments() {
               </span>
             </button>
           ))}
+          {!loadError && schedule.confirmed.length > 0 && (
+            <button type="button" onClick={exportCalendar}
+              title="Download all upcoming confirmed dates as a one-time calendar file (.ics)"
+              aria-label={`Save to calendar · ${schedule.confirmed.length} confirmed dates`}
+              className="btn-secondary min-h-11 gap-2 rounded-full px-4 text-xs sm:ml-auto">
+              <Calendar className="h-4 w-4" aria-hidden="true" />
+              Save to calendar ({schedule.confirmed.length})
+            </button>
+          )}
         </div>
 
         {/* Assignment list */}
@@ -330,10 +363,11 @@ export function MyAssignments() {
                         {a.events?.start_time && (
                           <span className="inline-flex items-center gap-1 font-mono text-[10px] text-gray-400 dark:text-white/30">
                             <Clock className="h-3 w-3" />
-                            {formatTime12Hour(a.events.start_time)}
+                            {formatTime12Hour(a.events.start_time)}{a.events.end_time && ` – ${formatTime12Hour(a.events.end_time)}`}
                           </span>
                         )}
                       </div>
+                      {a.status !== 'declined' && <ConflictNote events={schedule.conflicts.get(a.event_id)} />}
                       {a.status === 'declined' && a.decline_reason && (
                         <p className="text-[11px] text-red-500 dark:text-red-400 mt-1.5 italic">
                           {a.decline_reason}
@@ -524,6 +558,7 @@ export function MyAssignments() {
       >
         {confirmModalAssignment?.events && (
           <div className="space-y-4">
+            <ConflictNote events={schedule.conflicts.get(confirmModalAssignment.event_id)} />
             <div className="flex items-center gap-4 rounded-2xl border border-gray-200/80 bg-gray-50/70 p-4 dark:border-white/[0.07] dark:bg-white/[0.035]">
               <EventDateChip date={confirmModalAssignment.events.event_date} />
               <div className="min-w-0 flex-1">

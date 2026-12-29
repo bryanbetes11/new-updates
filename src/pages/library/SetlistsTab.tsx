@@ -27,6 +27,7 @@ import { readChartUploadFiles } from '../../lib/songBookProImport';
 import { withSaveTimeout } from '../../lib/saveTimeout';
 import { filterSetlistsBySearch } from '../../lib/setlistSearch';
 import { buildSongUsages, type SongUsageSummary } from '../../lib/songUsage';
+import { SONG_READINESS_RULE_DAYS as RULE_DAYS } from '../../lib/songReadiness';
 import { normalizeSongTitle, sanitizeSongTitle } from '../../lib/songTitle';
 import { getEffectiveSongLyrics, getSongLyricsSource } from '../../lib/songLyrics';
 
@@ -99,7 +100,6 @@ interface SongLeaderAssignmentRow {
 type XLSXModule = typeof import('xlsx');
 type WindowWithXLSX = Window & { XLSX?: XLSXModule };
 
-const RULE_DAYS = 90;
 const SONG_PAGE_SIZE = 40;
 const SETLIST_PAGE_SIZE = 30;
 const SONG_CHART_OPEN_STORAGE_PREFIX = 'servesync:songs:open-chart-id';
@@ -171,8 +171,7 @@ const itemVariants: Variants = {
 function getDaysBg(days: number | null) {
   if (days === null) return 'bg-gray-100 dark:bg-white/[0.06] text-gray-500 dark:text-white/45';
   if (days >= RULE_DAYS) return 'bg-emerald-50 dark:bg-emerald-500/[0.12] text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/25';
-  if (days >= 60) return 'bg-amber-50 dark:bg-amber-500/[0.12] text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/25';
-  return 'bg-red-50 dark:bg-red-500/[0.12] text-red-700 dark:text-red-300 border border-red-200 dark:border-red-500/25';
+  return 'bg-amber-50 dark:bg-amber-500/[0.12] text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/25';
 }
 
 type SetlistsTabView = 'setlists' | 'songs';
@@ -221,7 +220,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
   const [songOptionsId, setSongOptionsId] = useState<string | null>(null);
   const songOptions = songOptionsId ? songUsages.find(song => song.id === songOptionsId) : undefined;
   const [selectModeSongs, setSelectModeSongs] = useState(false);
-  const [activeFilter, setActiveFilter] = useState<'all' | 'safe' | 'not_ready' | 'never_used'>('all');
+  const [activeFilter, setActiveFilter] = useState<'all' | 'meets' | 'recent' | 'never_used'>('all');
   const [songPage, setSongPage] = useState({ resultKey: '', limit: SONG_PAGE_SIZE });
   const [setlistPage, setSetlistPage] = useState({ resultKey: '', limit: SETLIST_PAGE_SIZE });
   const readerRef = useRef<HTMLElement>(null);
@@ -1399,8 +1398,8 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
 
   const filteredSongs = songUsages.filter(s => {
     if (search && !s.title.toLowerCase().includes(search.toLowerCase()) && !s.artist.toLowerCase().includes(search.toLowerCase())) return false;
-    if (activeFilter === 'safe') return s.is_safe;
-    if (activeFilter === 'not_ready') return !s.is_safe && s.days_since !== null;
+    if (activeFilter === 'meets') return s.is_safe;
+    if (activeFilter === 'recent') return !s.is_safe && s.days_since !== null;
     if (activeFilter === 'never_used') return s.days_since === null;
     return true;
   });
@@ -1478,8 +1477,8 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
     });
   };
 
-  const safeCount = songUsages.filter(s => s.is_safe).length;
-  const notReadyCount = songUsages.filter(s => !s.is_safe && s.days_since !== null).length;
+  const meetsCount = songUsages.filter(s => s.is_safe).length;
+  const recentCount = songUsages.filter(s => !s.is_safe && s.days_since !== null).length;
   const neverUsed = songUsages.filter(s => s.days_since === null).length;
   const selectedSongLyrics = getEffectiveSongLyrics(selectedChartSong);
   const selectedSongLyricsSource = getSongLyricsSource(selectedChartSong);
@@ -1973,7 +1972,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
                                       {songUsage.is_safe
                                         ? <CheckCircle className="h-3 w-3 shrink-0" />
                                         : <AlertTriangle className="h-3 w-3 shrink-0" />}
-                                      <span>{songUsage.days_since !== null ? `${songUsage.days_since}d` : 'New'}</span>
+                                      <span>{songUsage.days_since !== null ? `${songUsage.days_since}d` : 'Unused'}</span>
 	                                    </div>
 	                                  )}
 	                                  <FileText className="h-4 w-4 shrink-0 text-emerald-500/70 transition-colors group-hover/song:text-emerald-400" aria-hidden="true" />
@@ -2153,9 +2152,9 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
                 value={activeFilter}
                 options={[
                   { value: 'all', label: 'All songs', count: songUsages.length },
-                  { value: 'safe', label: 'Safe', count: safeCount },
-                  { value: 'not_ready', label: 'Not ready', count: notReadyCount },
-                  { value: 'never_used', label: 'Never used', count: neverUsed },
+                  { value: 'meets', label: 'Meets rule', count: meetsCount },
+                  { value: 'recent', label: 'Recently used', count: recentCount },
+                  { value: 'never_used', label: 'No prior use', count: neverUsed },
                 ]}
                 count={filteredSongs.length}
                 onChange={setActiveFilter}
@@ -2182,9 +2181,9 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
             <div className="-mb-1 flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Song availability filters">
               {[
                 { id: 'all' as const, label: 'All', count: songUsages.length },
-                { id: 'safe' as const, label: desktop ? 'Ready to use' : 'Safe', count: safeCount },
-                { id: 'not_ready' as const, label: 'Not Ready', count: notReadyCount },
-                { id: 'never_used' as const, label: 'Never Used', count: neverUsed },
+                { id: 'meets' as const, label: 'Meets rule', count: meetsCount },
+                { id: 'recent' as const, label: 'Recently used', count: recentCount },
+                { id: 'never_used' as const, label: 'No prior use', count: neverUsed },
               ].map(filter => {
                 const active = activeFilter === filter.id;
                 return <button key={filter.id} type="button" onClick={() => setActiveFilter(prev => (prev === filter.id && filter.id !== 'all' ? 'all' : filter.id))} aria-pressed={active} className={`inline-flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 text-[12px] font-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${active ? 'filter-selected' : 'border border-gray-200 bg-white text-gray-700 hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 dark:border-white/[0.08] dark:bg-white/[0.10] dark:text-white dark:hover:border-white/[0.08] dark:hover:bg-white/[0.16]'}`}>
@@ -2215,12 +2214,12 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
                   if (!isSongsOnly) setShowSongResults(false);
                 }}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors ${
-                  activeFilter === 'safe' ? 'bg-emerald-100 dark:bg-emerald-500/[0.18] text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/25'
-                  : activeFilter === 'not_ready' ? 'bg-red-100 dark:bg-red-500/[0.18] text-red-700 dark:text-red-300 border border-red-200 dark:border-red-500/25'
+                  activeFilter === 'meets' ? 'bg-emerald-100 dark:bg-emerald-500/[0.18] text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/25'
+                  : activeFilter === 'recent' ? 'bg-amber-100 dark:bg-amber-500/[0.18] text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/25'
                   : 'bg-gray-100 dark:bg-white/[0.08] text-gray-600 dark:text-white/55 border border-black/[0.06] dark:border-white/[0.07]'
                 }`}
               >
-                {activeFilter === 'safe' ? 'Safe songs' : activeFilter === 'not_ready' ? 'Not ready' : 'Never used'}
+                {activeFilter === 'meets' ? `Meets the ${RULE_DAYS}-day rule` : activeFilter === 'recent' ? 'Recently used' : 'No prior use'}
                 <X className="h-3 w-3" />
               </button>
               <span className="text-[11px] font-mono text-gray-400 dark:text-white/30">{filteredSongs.length} result{filteredSongs.length !== 1 ? 's' : ''}</span>
@@ -2363,11 +2362,11 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
                       </span>
                       {song.artist && <span className="song-artist mt-0.5 block truncate text-[11px] text-gray-400 dark:text-white/40">{song.artist}</span>}
                       <span className="song-compact-date mt-0.5 block text-[10px] font-mono tracking-wide text-gray-400 dark:text-white/35 sm:hidden">
-                        {song.last_used_date ? format(parseISO(song.last_used_date), 'MMM d, yyyy') : 'Never used'}
+                        {song.last_used_date ? format(parseISO(song.last_used_date), 'MMM d, yyyy') : 'No prior use'}
                       </span>
                       {latestUsage && (
                         <span
-                          className="song-usage mt-0.5 block truncate text-[10px] font-medium text-red-500/80 dark:text-red-300/70"
+                          className="song-usage mt-0.5 block truncate text-[10px] font-medium text-amber-800 dark:text-amber-300"
                           title={`Used in ${latestUsage.event_title} · ${format(parseISO(latestUsage.event_date), 'MMM d, yyyy')}${latestUsage.event_type ? ` · ${latestUsage.event_type}` : ''}`}
                         >
                           <span className="font-bold">Used in {latestUsage.event_title}</span>
@@ -2380,7 +2379,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
                       {song.last_used_date ? (
                         <><Clock className="h-3 w-3" />{format(parseISO(song.last_used_date), 'MMM d, yyyy')}</>
                       ) : (
-                        <span className="text-gray-300 dark:text-white/30">{desktop ? 'Never used' : 'Never'}</span>
+                        <span className="text-gray-300 dark:text-white/30">{desktop ? 'No prior use' : 'Never'}</span>
                       )}
                     </span>
                   </button>
@@ -2409,7 +2408,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
                     )}
                     {song.days_since === null ? (
                       <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-lg bg-gray-100 dark:bg-white/[0.06] text-gray-500 dark:text-white/45 border border-gray-200 dark:border-white/[0.06]">
-                        <CheckCircle className="h-3 w-3" /> New
+                        <CheckCircle className="h-3 w-3" /> Unused
                       </span>
                     ) : (
                       <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-lg ${getDaysBg(song.days_since)}`}>
@@ -2449,12 +2448,10 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
         </div>
       )}
 
-      {/* ── Legend ── */}
-      <div className="flex items-center gap-4 px-1 text-[11px] font-mono text-gray-400 dark:text-white/30 flex-wrap tracking-wide">
-        <span className="flex items-center gap-1.5"><span className="inline-block w-2 h-2 rounded-full bg-emerald-500" style={{ boxShadow: '0 0 6px rgba(34,197,94,0.5)' }} />Safe (90+ days)</span>
-        <span className="flex items-center gap-1.5"><span className="inline-block w-2 h-2 rounded-full bg-amber-500" style={{ boxShadow: '0 0 6px rgba(245,158,11,0.5)' }} />Caution (60–90d)</span>
-        <span className="flex items-center gap-1.5"><span className="inline-block w-2 h-2 rounded-full bg-red-500" style={{ boxShadow: '0 0 6px rgba(239,68,68,0.5)' }} />Not ready (&lt;60d)</span>
-      </div>
+      <p className="flex items-start gap-1.5 px-1 text-xs leading-relaxed text-gray-600 dark:text-gray-400">
+        <AlertTriangle aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-300" />
+        This list shows days since the last approved set as of today. You can propose repeats within {RULE_DAYS} days for review.
+      </p>
 
       <Modal
         open={duplicateReviewOpen}
@@ -2541,7 +2538,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
                       </div>
                       <div className="rounded-xl bg-black/20 p-2.5">
                         <dt className="text-[9px] font-black uppercase tracking-[0.1em] text-white/30">Used by · song leader</dt>
-                        <dd className="mt-1 line-clamp-2 font-bold text-white/70">{memberNames.length > 0 ? memberNames.join(', ') : song.usages.length > 0 ? 'No leader assigned' : 'Never used'}</dd>
+                        <dd className="mt-1 line-clamp-2 font-bold text-white/70">{memberNames.length > 0 ? memberNames.join(', ') : song.usages.length > 0 ? 'No leader assigned' : 'No prior use'}</dd>
                       </div>
                       <div className="rounded-xl bg-black/20 p-2.5">
                         <dt className="text-[9px] font-black uppercase tracking-[0.1em] text-white/30">Event types</dt>

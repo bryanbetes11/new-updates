@@ -1502,17 +1502,21 @@ body:has(.setlist-builder-page) {
   overflow: hidden !important;
 }
 
-/* Landscape and keyboard-shortened windows must still reach the song picker. */
-@media (max-height: 650px) {
-  .setlist-builder-content { overflow-y: auto; }
-  .setlist-builder-workspace { flex: none; }
-  .setlist-builder-songs { flex: none; overflow: visible; }
-  .setlist-builder-songs > div { height: auto; }
-  .setlist-builder-songs [data-setlist-song-scroll="true"] {
-    flex: none;
-    max-height: 50dvh;
-    min-height: 8rem;
-  }
+/* Let the guide and selection scroll out of the way whenever they crowd the
+   picker, including after a save error or when the keyboard is open. */
+.setlist-builder-content { overflow-y: auto; }
+.setlist-builder-workspace { flex: 1 0 auto; }
+.setlist-builder-songs {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  overflow: visible;
+}
+.setlist-builder-songs > div { flex: 1 0 auto; height: auto; }
+.setlist-builder-songs [data-setlist-song-scroll="true"] {
+  contain: size;
+  flex: 1 0 clamp(9rem, 35dvh, 14rem);
+  overscroll-behavior-y: auto;
 }
 
 /* Dashboard cards predate the shared theme tokens. Keep their established dark

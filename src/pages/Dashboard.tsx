@@ -1,4 +1,7 @@
 import { useDesktopListScroll, useDesktopListState } from '../hooks/useDesktopListState';
+import { ServicePrep } from '../components/ServicePrep';
+import { TeamPlanning } from '../components/TeamPlanning';
+import { ServiceFollowUps } from '../components/ServiceFollowUps';
 import { DesktopAgenda } from '../components/DesktopAgenda';
 import { isDesktopLayout, useDesktopLayout } from '../hooks/usePhoneLayout';
 import { useEffect, useState, useCallback, useRef } from 'react';
@@ -462,6 +465,13 @@ function AccountDashboard() {
   const { toast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
+  // The dashboard has two slots for ServicePrep. Keep its portaled dialog mounted
+  // while planning so a resize or tablet rotation doesn't discard a selection.
+  const planningOpen = new URLSearchParams(location.search).has('planning');
+  const [prepOnDesktop, setPrepOnDesktop] = useState(desktop);
+  useEffect(() => {
+    if (!planningOpen) setPrepOnDesktop(desktop);
+  }, [desktop, planningOpen]);
   const openDesktopDetail = (path: string) => navigate(path, { state: { fromList: true, returnTo: '/dashboard', backgroundLocation: location } });
   const cachedDashboard = getDashboardSnapshot(dashboardKey);
   const hadCachedDashboardRef = useRef(Boolean(cachedDashboard));
@@ -1171,6 +1181,29 @@ function AccountDashboard() {
   };
   const filteredDisplayEvents = filterEventsForHub(displayEvents);
   const dashboardUpcomingEvents = filteredDisplayEvents.slice(0, 3);
+  const prepIds = new Set(filteredDisplayEvents.map(event => event.id));
+  const servicePrep = (
+      <ServicePrep
+        events={upcomingEvents.filter(event => prepIds.has(event.id))}
+        now={now}
+        preparation={dashboardLoadIssues.has('assignments') || dashboardLoadIssues.has('setlists') ? {} : eventPreparationSourceMap}
+        onOpen={path => desktop ? openDesktopDetail(path) : navigate(path, { state: { returnTo: '/dashboard' } })}
+        tools={!offlineMode && (isLeader || isProductionDirector) && user?.id && profile?.id === user.id && profile.org_id ? (serviceId, select) => <>
+          {isLeader && <TeamPlanning key={'planning:' + dashboardKey} orgId={profile.org_id!} today={todayKey}
+            selectedId={serviceId} selectService={select} onAssigned={() => { void loadDashboardData({ silent: true }); }} />}
+        <ServiceFollowUps key={dashboardKey} orgId={profile.org_id!} userId={user.id} today={todayKey}
+          open={new URLSearchParams(location.search).get('followUps') === '1'}
+          changeOpen={open => {
+            const params = new URLSearchParams(location.search);
+            if (open) params.set('followUps', '1');
+            else params.delete('followUps');
+            navigate({ pathname: location.pathname, search: params.toString() }, { replace: true, state: location.state, preventScrollReset: true });
+          }}
+          onView={path => navigate(path, { state: { returnTo: location.pathname + location.search } })}
+        />
+        </> : undefined}
+      />
+  );
   const filteredAssignments = filterAssignmentsForHub(myAssignments);
   const assignmentRows = filteredAssignments.slice(0, 3);
   const filteredReviewSets = filterSetlistsForHub(pendingSetlists);
@@ -1355,6 +1388,7 @@ function AccountDashboard() {
 
           <div className="desktop-home-columns">
             <div className="desktop-home-main-column">
+              {prepOnDesktop && servicePrep}
               <section className="desktop-home-section">
                 <div className="desktop-home-card-header"><div><p className="desktop-home-eyebrow">Schedule</p><h2>Upcoming events</h2></div><button type="button" onClick={() => navigate('/events')}>View all <ChevronRight className="h-4 w-4" /></button></div>
                 <div className="desktop-home-card">
@@ -1762,6 +1796,7 @@ function AccountDashboard() {
         )}
 
         <motion.section variants={item} className={`dashboard-events-section grid min-w-0 gap-5 lg:hidden ${reviewSets.length > 0 || dashboardLoadIssues.has('setlists') ? 'xl:grid-cols-[1.95fr_1fr]' : ''}`}>
+                {!prepOnDesktop && servicePrep}
                 <section className="dashboard-panel min-w-0 self-start lg:flex lg:flex-col lg:rounded-xl lg:border lg:border-slate-200 lg:bg-white lg:p-4 dark:lg:border-white/10 dark:lg:bg-[#181818]">
                 <div className="mb-3 flex items-center justify-between">
                   <h2 className="text-[18px] font-black text-white">Upcoming Events</h2>

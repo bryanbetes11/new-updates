@@ -110,6 +110,8 @@ const versionManifest = {
 
 // https://vitejs.dev/config/
 export default defineConfig({
+  // Local checkouts can share node_modules through a Windows junction.
+  cacheDir: path.join('node_modules', '.vite-servesync', path.basename(__dirname)),
   plugins: [
     react(),
     {

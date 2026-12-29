@@ -1,4 +1,5 @@
 import { getSetlistReminderState, setlistReminderWaitMinutes } from '../src/lib/setlistReminder';
+import { calculatePolicyProposalDueDate } from '../src/lib/eventPolicy';
 
 const now = new Date('2026-09-12T04:00:00Z');
 const event = { event_date: '2026-09-20', start_time: '09:00', end_time: '11:00', proposal_due_date: '2026-09-12T03:59:00Z', setlist_required: true };
@@ -22,3 +23,9 @@ equal(getSetlistReminderState({ ...event, proposal_due_date: 'invalid' }, [], no
 equal(setlistReminderWaitMinutes(null, now.getTime()), 0, 'first reminder');
 equal(setlistReminderWaitMinutes('2026-09-12T03:59:01Z', now.getTime()), 10, 'round cooldown up');
 equal(setlistReminderWaitMinutes('2026-09-12T03:50:00Z', now.getTime()), 0, 'ten-minute cooldown ends');
+
+const sunday = { ...event, proposal_due_date: calculatePolicyProposalDueDate(event.event_date, 'Sunday Service') };
+equal(sunday.proposal_due_date, '2026-08-30T15:59:00Z', 'Sunday proposals are due three weeks before the service at 11:59 PM Manila time');
+const afterDeadline = new Date('2026-08-30T16:00:00Z');
+equal(getSetlistReminderState(sunday, ['draft'], afterDeadline), 'overdue', 'saving a draft does not satisfy the deadline');
+equal(getSetlistReminderState(sunday, ['pending_review'], afterDeadline), null, 'submission satisfies the initial deadline reminder');

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   CheckCircle, XCircle, AlertCircle, AlertTriangle, ChevronDown, ChevronUp,
@@ -15,6 +15,7 @@ interface SetlistReportProps {
   canSubmit: boolean;
   setlistStatus: string;
   submissionMode?: SetlistSubmissionMode;
+  submissionNotice?: ReactNode;
 }
 
 // ── helpers ──────────────────────────────────────────────────────────────────
@@ -188,6 +189,7 @@ export function SetlistReport({
   canSubmit,
   setlistStatus,
   submissionMode = 'block_rejected',
+  submissionNotice,
 }: SetlistReportProps) {
   const [expandedSongs, setExpandedSongs] = useState<Set<number>>(new Set());
   const [showReviseWarning, setShowReviseWarning] = useState(false);
@@ -613,6 +615,7 @@ export function SetlistReport({
         <div className="pt-4 pb-6 space-y-3 border-t border-gray-100 dark:border-gray-800">
           {canShowSubmit && (
             <>
+              {submissionNotice}
               <button
                 onClick={handleSubmitClick}
                 className={`w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-semibold text-white transition-colors ${

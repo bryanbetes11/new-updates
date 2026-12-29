@@ -328,11 +328,11 @@
   .agenda-month button:enabled:hover { background: var(--workspace-selected); color: var(--workspace-accent); }
   .agenda-days { flex: 1; display: grid; grid-template-columns: repeat(7,1fr); place-items: center; gap: 2px 0; }
   .agenda-days > * { display: grid; place-items: center; font-size: 12px; font-weight: 520; position: relative; font-variant-numeric: tabular-nums; }
-  .agenda-days :is(button,span) { width: 31px; height: 31px; border-radius: 50%; }
+  .agenda-days :is(button,span) { width: 32px; height: 32px; padding: 0 0 3px; border-radius: 8px; line-height: 1; }
   .agenda-days small { color: var(--workspace-muted); font-size: 11px; font-weight: 650; height: 25px; }
   .agenda-days .outside-month { color: var(--workspace-muted); opacity: .62; }
   .agenda-days button { font-weight: 750; color: var(--workspace-accent); }
-  .agenda-days button::after { content: ""; width: 4px; height: 4px; border-radius: 50%; background: currentColor; position: absolute; bottom: 1px; }
+  .agenda-days button::after { content: ""; width: 4px; height: 4px; border-radius: 50%; background: currentColor; position: absolute; bottom: 4px; }
   .agenda-days [aria-current="date"] { box-shadow: inset 0 0 0 1px var(--workspace-accent); }
   .agenda-days button[aria-pressed="true"], .agenda-days button[aria-pressed="true"]:hover { background: #087d46; border-color: transparent; color: white; }
   .desktop-shortcuts {

@@ -302,6 +302,8 @@ export interface Song {
   youtube_url: string;
   lyrics?: string | null;
   chordpro_text?: string | null;
+  chart_on_file?: boolean;
+  lyrics_source?: 'saved' | 'chart' | 'missing';
   created_by: string;
   created_at: string;
 }

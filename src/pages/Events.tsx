@@ -14,7 +14,8 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { format, parseISO, startOfDay, differenceInDays, eachDayOfInterval } from 'date-fns';
 import { formatInTimeZone } from 'date-fns-tz';
 import { motion, useReducedMotion } from 'framer-motion';
-import { Calendar, Plus, Search, Users, Trash2, CalendarOff, AlertCircle, Clock, Timer, X, PartyPopper, Heart, Sparkles, List, CheckCircle } from 'lucide-react';
+import { PublicSchedule } from '../components/PublicSchedule';
+import { Globe2, Calendar, Plus, Search, Users, Trash2, CalendarOff, AlertCircle, Clock, Timer, X, PartyPopper, Heart, Sparkles, List, CheckCircle } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { peekListSnapshot, readDeviceSnapshot, writeDeviceSnapshot, invalidateDeviceSnapshots } from '../lib/deviceCache';
@@ -953,7 +954,7 @@ function EventDesktopCardGroups({ items, calendarEntries, songLeaderMap, setlist
 }
 
 export function Events() {
-  const { user, isLeader, isOrgAdmin, roles, profile, loading: authLoading, offlineMode } = useAuth();
+  const { user, organization, isLeader, isOrgAdmin, roles, profile, loading: authLoading, offlineMode } = useAuth();
   const phone = usePhoneLayout();
   const reduceMotion = useReducedMotion();
   const [widePhone, setWidePhone] = useState(() => phone && window.matchMedia('(min-width: 768px)').matches);
@@ -978,6 +979,23 @@ export function Events() {
   const { toast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
+  const canShareSchedule = canCreateEvent && !offlineMode && organization?.slug === 'mcjc-church'
+    && profile?.org_id === organization.id && profile.ministry_status === 'active';
+  const [publicOpen, setPublicOpen] = useState(() => new URLSearchParams(location.search).get('welcome') === '1');
+  const closePublicSchedule = () => {
+    setPublicOpen(false);
+    const params = new URLSearchParams(location.search);
+    if (params.has('welcome')) {
+      params.delete('welcome');
+      navigate({ pathname: location.pathname, search: params.toString() }, { replace: true });
+    }
+  };
+  const scheduleButton = canShareSchedule && (
+    <button type="button" aria-haspopup="dialog" onClick={() => setPublicOpen(true)}
+      className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-[12px] font-bold text-emerald-800 hover:bg-emerald-50 dark:border-white/15 dark:bg-white/[0.06] dark:text-emerald-300">
+      <Globe2 size={16} /> Public schedule
+    </button>
+  );
   const openEvent = useCallback((id: string, tab?: 'team') => {
     const desktop = window.matchMedia('(min-width: 1024px)').matches;
     navigate(`/events/${id}${tab ? `?tab=${tab}` : ''}`, desktop
@@ -1379,13 +1397,30 @@ export function Events() {
       const draft = { ...form };
       const draftAssignments = [...assignmentRows];
       const title = await generateEventTitle();
-      const { data: newEvent, error } = await supabase.from('events').insert({
+      const allMembersRoleIds = new Set(roles.filter(role => role.name === 'All Members').map(role => role.id));
+      const validAssignments = draftAssignments
+        .filter(assignment => assignment.user_id && assignment.role_id)
+        .flatMap(assignment => (
+          allMembersRoleIds.has(assignment.role_id) && assignment.user_id === ALL_MEMBERS_USER_ID
+            ? members.map(member => ({ user_id: member.id, role_id: assignment.role_id }))
+            : [assignment]
+        ));
+      if (draft.song_leader_id) {
+        const slRole = roles.find(r => r.name === 'Song Leader');
+        if (slRole) validAssignments.push({ user_id: draft.song_leader_id, role_id: slRole.id });
+      }
+      const eventValues = {
         title, event_date: draft.event_date, start_time: draft.start_time || null, end_time: draft.end_time || null,
         event_type: draft.event_type, description: draft.description || null, created_by: user.id,
         setlist_required: draft.setlist_required,
         proposal_due_date: draft.setlist_required ? calculateProposalDueDate(draft.event_date, draft.event_type) : null,
         song_leader_id: draft.song_leader_id || null, linked_event_id: draft.linked_event_id || null,
-      }).select('*').maybeSingle();
+      };
+      // The deferred regulars trigger must see the leader's manual picks first.
+      const saveTeamTogether = draft.event_type === 'Sunday Service' && isLeader && validAssignments.length > 0;
+      const { data: newEvent, error } = saveTeamTogether
+        ? await supabase.rpc('create_sunday_service', { p_service: eventValues, p_assignments: validAssignments })
+        : await supabase.from('events').insert(eventValues).select('*').maybeSingle();
       if (error || !newEvent) { toast('error', 'Failed to create event'); setCreating(false); return; }
 
       const newEventRecord = newEvent as Event;
@@ -1401,19 +1436,12 @@ export function Events() {
       toast('success', 'Event created');
       eventWasCreated = true;
 
-      const allMembersRoleIds = new Set(roles.filter(role => role.name === 'All Members').map(role => role.id));
-      const validAssignments = draftAssignments
-        .filter(assignment => assignment.user_id && assignment.role_id)
-        .flatMap(assignment => (
-          allMembersRoleIds.has(assignment.role_id) && assignment.user_id === ALL_MEMBERS_USER_ID
-            ? members.map(member => ({ user_id: member.id, role_id: assignment.role_id }))
-            : [assignment]
-        ));
-      if (draft.song_leader_id) {
-        const slRole = roles.find(r => r.name === 'Song Leader');
-        if (slRole) validAssignments.push({ user_id: draft.song_leader_id, role_id: slRole.id });
+      if (!saveTeamTogether && validAssignments.length > 0) {
+        const { error: teamError } = await supabase.from('event_assignments').insert(validAssignments.map(a => ({
+          event_id: newEventRecord.id, user_id: a.user_id, role_id: a.role_id,
+        })));
+        if (teamError) toast('error', 'Event created, but the selected team could not be saved. Review the team.');
       }
-      if (validAssignments.length > 0) await supabase.from('event_assignments').insert(validAssignments.map(a => ({ event_id: newEventRecord.id, user_id: a.user_id, role_id: a.role_id })));
 
       fetchEvents(true);
     } catch (error) {
@@ -1488,10 +1516,14 @@ export function Events() {
           </p>
         )}
         <DesktopPageHeading eyebrow="Schedule" title="Events" description="Plan services, review setlists, and see who is available." action={canCreateEvent ? (
-          <button aria-haspopup="dialog" type="button" onClick={() => openCreateEvent()} className="desktop-create-event inline-flex h-10 items-center gap-2 px-4 text-[12px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
-            <Plus className="h-4 w-4" /> Create Event
-          </button>
+          <div className="flex items-center gap-2">
+            {scheduleButton}
+            <button aria-haspopup="dialog" type="button" onClick={() => openCreateEvent()} className="desktop-create-event inline-flex h-10 items-center gap-2 px-4 text-[12px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+              <Plus className="h-4 w-4" /> Create Event
+            </button>
+          </div>
         ) : undefined} />
+        {canShareSchedule && publicOpen && <PublicSchedule key={viewScope} events={events} onClose={closePublicSchedule} />}
 
         {/* ── Toolbar ── */}
         {phone ? (
@@ -1529,6 +1561,7 @@ export function Events() {
                 </button>
               )}
             />
+            {scheduleButton}
             {widePhone && approvedLeaveToday > 0 && (
               <p className="text-xs text-orange-800 dark:text-orange-300">
                 {approvedLeaveToday} team member{approvedLeaveToday === 1 ? '' : 's'} unavailable today.
@@ -1588,6 +1621,7 @@ export function Events() {
             </div>
 
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              {canShareSchedule && <div className="lg:hidden">{scheduleButton}</div>}
               <div className="relative flex-1">
                 <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-500/80 pointer-events-none" />
                 <input
@@ -1770,6 +1804,10 @@ export function Events() {
                     <p className="mt-1.5 flex items-center gap-1.5 text-xs font-bold text-red-600 dark:text-red-300"><CalendarOff className="h-3.5 w-3.5" /> This song leader is Out on the event date.</p>
                   )}
                 </div>
+              )}
+
+              {form.event_type === 'Sunday Service' && form.event_date && parseISO(form.event_date).getDay() === 0 && (
+                <p className="text-xs text-gray-600 dark:text-gray-300">Your selections take priority. Available Sunday regulars fill remaining roles after you save.</p>
               )}
 
               {form.event_type === 'Rehearsals' && (

@@ -16,7 +16,10 @@ begin
     join public.organizations o on o.id=e.org_id
     where e.event_type not in ('Sunday Service','Prayer Meeting','LGTF (Midweek)','Youth Recharge','Custom')
       or e.lifecycle_override='completed' or o.slug <> 'mcjc-church'
-      or e.event_date + greatest(e.start_time,e.end_time) <= now() at time zone 'Asia/Manila'
+      or (e.event_type = 'Sunday Service' and x."start" is distinct from '09:00')
+      or (e.event_type <> 'Sunday Service' and x."start" is distinct from to_char(e.start_time, 'HH24:MI'))
+      or (x."end" is not null and x."end" <= x."start")
+      or e.event_date + greatest(x."start"::time,x."end"::time) <= now() at time zone 'Asia/Manila'
   ) then raise exception 'Ineligible events in calendar options'; end if;
 end $$;
 

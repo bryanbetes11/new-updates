@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { serviceCalendar, serviceDetails, upcomingServices, type WorshipService } from '../lib/worshipServices';
+import { churchAddress, directions, serviceCalendar, serviceDetails, upcomingServices, type WorshipService } from '../lib/worshipServices';
 import { readWorshipSchedule, worshipScheduleUpdated } from '../lib/worshipApi';
 import './worship-welcome.css';
 
@@ -9,12 +9,13 @@ import './worship-welcome.css';
 const church = import.meta.env.DEV && window.location.hostname === '127.0.0.1'
   ? 'http://127.0.0.1:4218'
   : 'https://mcjcchurch.com';
-const contact = church + '/contact';
+const contact = church + '/contact?subject=ministries&group=Worship%20Ministry';
 const links = [
   ['services', 'Schedule'],
   ['ministry', 'Our ministry'],
   ['visit', 'First visit'],
   ['faq', 'FAQs'],
+  ['serve', 'Serve with us'],
 ];
 const photographers = [
   ['Nathan Mullet', 'https://unsplash.com/photos/group-of-people-raising-their-hands-huSG9s2KBu8'],
@@ -57,7 +58,7 @@ function useWelcomePage() {
     const changes = [
       ['meta[name="viewport"]', 'content', 'width=device-width, initial-scale=1, viewport-fit=cover'],
       ['meta[name="theme-color"]', 'content', '#131713'],
-      ['meta[name="description"]', 'content', 'Join MCJC Church for Sunday worship. Find a service, plan your first visit and get to know our worship ministry.'],
+      ['meta[name="description"]', 'content', 'Join MCJC Church in Caloocan for worship on Sundays at 9 AM. Plan your visit or get in touch with the worship team.'],
       ['link[rel="icon"]', 'href', '/worship/icon.png'],
     ];
     const restore = changes.flatMap(([selector, attr, value]) =>
@@ -131,17 +132,23 @@ function Hero() {
     <div className="ww-hero">
       <img className="ww-hero-photo" src="/worship/congregation.webp"
         srcSet="/worship/congregation-small.webp 1080w, /worship/congregation.webp 2112w"
-        sizes="(max-width: 760px) 100vw, 80vw" width="2112" height="1408"
+        loading="eager" sizes="(max-width: 760px) 100vw, 80vw" width="2112" height="1408"
         alt="People raising their hands as they sing together in church" />
       <Header />
       <div className="ww-wrap ww-intro">
         <div className="ww-copy">
-          <p className="ww-eyebrow">MCJC Worship Ministry</p>
-          <h1>Worship<br />with us.</h1>
-          <p className="ww-lede">We’d love to see you this Sunday at MCJC Church. You’re welcome to sing along, pray with us or simply sit and listen.</p>
+          <a className="ww-eyebrow" href="#services" aria-label="Sundays at 9:00 AM, see worship schedule">
+            <svg className="ww-wave" viewBox="0 0 44 24" width="44" height="24" aria-hidden="true">
+              {[4, 9, 17, 11, 22, 15, 7, 12, 5].map((size, i) =>
+                <path key={i} d={'M' + (i * 5 + 2) + ' ' + (12 - size / 2) + 'v' + size} stroke="currentColor" strokeWidth="2" strokeLinecap="round" />)}
+            </svg>
+            Sundays at 9:00 AM <Mark name="down" />
+          </a>
+          <h1>Worship<br /><em>with us.</em></h1>
+          <p className="ww-lede">Join us at MCJC Church in Caloocan. Sing along, pray with us or simply listen.</p>
           <div className="ww-actions">
             <a className="ww-button" href="#visit">Plan your visit <Mark name="down" /></a>
-            <a className="ww-text" href={contact}>Ask a question <Mark name="away" /></a>
+            <a className="ww-text" href="#serve">Serve with us <Mark name="down" /></a>
           </div>
         </div>
       </div>
@@ -152,7 +159,7 @@ function Hero() {
 function CalendarLink({ service }: { service: WorshipService }) {
   return (
     <a className="ww-calendar" href={'data:text/calendar;charset=utf-8,' + encodeURIComponent(serviceCalendar(service, new Date()))}
-      download={'MCJC-' + service.day + '-' + service.start.replace(':', '') + '.ics'}
+      download={'MCJC-' + service.day + '-' + serviceDetails(service).start.replace(':', '') + '.ics'}
       aria-label={'Add ' + service.label + ' on ' + serviceDetails(service).date + ' to calendar'}>
       <Mark name="calendar" /> Add to calendar
     </a>
@@ -209,20 +216,24 @@ function Services() {
             <path d="M2 67h74M7 71h64M20 67V34l19-15 19 15v33M15 33l24-19 24 19M39 14V2m-5 5h10M33 67V53a6 6 0 0 1 12 0v14m-6-19v19M10 67V48l10-7M6 48l14-10m48 29V48l-10-7m14 7L58 38M26 49v8m26-8v8M13 52v8m52-8v8" />
             <circle cx="39" cy="33" r="5.5" /><path d="M34 33h10m-5-5v10M13 23l-5-3m12-4-4-6m12 1-2-7m39 19 5-3m-12-4 4-6m-12 1 2-7" />
           </svg>
-          <div className="ww-when">
-            <h2 className="ww-eyebrow">{next?.label ?? 'Worship with us'}</h2>
-            {details ? <time dateTime={details.iso}>{details.date}</time> : <p>{!schedule ? 'Checking dates…' : failed ? 'Schedule unavailable' : 'Upcoming gatherings'}</p>}
+          <div className="ww-when" aria-live="polite">
+            <h2 className="ww-eyebrow">{next?.label ?? 'Sunday worship'}</h2>
+            {details ? <time dateTime={details.iso}>{details.date}</time> : <p>Sundays at 9:00 AM</p>}
           </div>
           <div className="ww-place">
             {details && <span><Mark name="clock" /> {details.time} <small>PHT</small></span>}
-            <a href={church + '/visit'}><Mark name="place" /> MCJC Church <Mark name="away" /></a>
+            <a href={directions} target="_blank" rel="noopener noreferrer" aria-label="Directions to MCJC Church in Caloocan on Google Maps">
+              <Mark name="place" /> {details ? 'MCJC Church' : 'MCJC Church, Caloocan'} <Mark name="away" />
+            </a>
           </div>
-          {details ? <CalendarLink service={next} /> : failed
-            ? <button className="ww-calendar" type="button" onClick={() => { setSchedule(null); setRetry(n => n + 1); }}>Try again</button>
-            : <a href={contact} className="ww-calendar">Ask about service times <Mark name="away" /></a>}
+          {details ? <CalendarLink service={next} /> :
+            <a href={church + '/events'} className="ww-calendar"><Mark name="calendar" /> Church calendar</a>}
           {more.length > 0 && <button className="ww-more" data-preserve-label-case type="button" aria-controls="ww-dates" aria-expanded={expanded}
             onClick={() => setExpanded(!expanded)}>{expanded ? 'Fewer dates' : 'More dates'} <Mark name="more" /></button>}
         </div>
+        {failed && <p className="ww-offline" role="status">
+          We couldn’t load individual dates. <button type="button" onClick={() => { setFailed(false); setSchedule(null); setRetry(n => n + 1); }}>Try again</button>
+        </p>}
         {more.length > 0 && <ul id="ww-dates" hidden={!expanded}>
           {more.map(event => {
             const info = serviceDetails(event);
@@ -281,11 +292,15 @@ export default function WorshipWelcome() {
             <div>
               <p className="ww-eyebrow">Your first visit</p>
               <h2 id="ww-visit-title" className="ww-title">Your Sunday at MCJC</h2>
-              <a className="ww-button" href={church + '/visit'}>Visit MCJC Church <Mark name="away" /></a>
+              <address>MCJC Church<br />{churchAddress}</address>
+              <div className="ww-visit-links">
+                <a className="ww-button" href={directions} target="_blank" rel="noopener noreferrer">Get directions <Mark name="away" /></a>
+                <a className="ww-text" href={church + '/visit'}>Visit guide <Mark name="arrow" /></a>
+              </div>
             </div>
             <div className="ww-tips">
               <h3>Before you come</h3>
-              <p>Check the <a href="#services">upcoming gatherings</a>. If you need directions or have a question about accessibility, <a href={contact}>get in touch</a> before your visit.</p>
+              <p>Worship starts at 9:00 AM on Sundays. Come a few minutes early so we can welcome you and help you find a seat. If you have a question about accessibility, <a href={contact}>get in touch</a>.</p>
               <h3>When you arrive</h3>
               <p>Find a seat wherever you feel comfortable. If you’d like someone to show you around, let us know it’s your first time.</p>
               <h3>During worship</h3>
@@ -303,10 +318,11 @@ export default function WorshipWelcome() {
             {questions.map(([q, a]) => <details key={q}><summary>{q}<Mark name="plus" /></summary><p>{a}</p></details>)}
           </div>
         </section>
-        <section className="ww-invite">
-          <h2 className="ww-title">Want to serve with us?</h2>
-          <p>If you sing, play an instrument or love working with sound and screens, we’d like to meet you.</p>
-          <a className="ww-button" href={contact}>Connect with us <Mark name="away" /></a>
+        <section className="ww-invite" id="serve" aria-labelledby="ww-serve-title">
+          <h2 id="ww-serve-title" className="ww-title">Want to serve with us?</h2>
+          <p>Do you sing, play an instrument or enjoy working with sound and screens? Tell us what you’d like to try, even if you’re just getting started.</p>
+          <a className="ww-button" href={contact}>Contact the worship team <Mark name="away" /></a>
+          <a className="ww-sunday" href="#visit">Or say hello after Sunday worship <Mark name="arrow" /></a>
         </section>
       </main>
       <footer>

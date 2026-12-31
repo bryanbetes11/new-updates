@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "npm run validate",
+  "buildCommand": "npm run validate && node scripts/worshipPreview.mjs",
   "outputDirectory": "dist",
   "headers": [
     {
@@ -26,8 +26,16 @@
       "destination": "/api/share-event?id=:id"
     },
     {
-      "source": "/(.*)",
+      "source": "/landing",
       "destination": "/index.html"
+    },
+    {
+      "source": "/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/team.html"
     }
   ]
 }

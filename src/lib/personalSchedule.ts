@@ -1,3 +1,4 @@
+import { escapeText, foldLine, utc } from './calendarText';
 import { compareEventSchedule } from './eventChronology';
 import { EVENT_TIMEZONE_OFFSET, isEventCompleted } from './eventLifecycle';
 import type { Event, EventAssignment } from '../types';
@@ -42,26 +43,6 @@ export function personalSchedule(assignments: EventAssignment[], now = new Date(
     }
   }
   return { conflicts, confirmed: ordered.filter(slot => slot.roles.size > 0) };
-}
-
-const escapeText = (value: string) => value.replace(/\\/g, '\\\\').replace(/\r\n|\r|\n/g, '\\n').replace(/[,;]/g, '\\$&');
-const utc = (ms: number) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
-const encoder = new TextEncoder();
-
-// Fold long UTF-8 lines at 75 octets, including the continuation space.
-function foldLine(line: string) {
-  let bytes = 0;
-  let output = '';
-  for (const character of line) {
-    const size = encoder.encode(character).length;
-    if (bytes + size > 75) {
-      output += '\r\n ';
-      bytes = 1;
-    }
-    bytes += size;
-    output += character;
-  }
-  return output;
 }
 
 export function assignmentCalendar(confirmed: Slot[], now = new Date()) {

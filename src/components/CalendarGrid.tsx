@@ -1,9 +1,11 @@
 import { useState, useCallback, useEffect } from 'react';
 import {
   startOfMonth, endOfMonth, startOfWeek, endOfWeek, eachDayOfInterval,
-  format, isSameMonth, isToday, addMonths, subMonths, parseISO, differenceInDays, startOfDay
+  format, isSameMonth, isSameDay, addMonths, subMonths, parseISO, differenceInDays
 } from 'date-fns';
 import { ChevronLeft, ChevronRight, Cake, CalendarOff, GripVertical } from 'lucide-react';
+import { churchToday } from '../lib/workflowDates';
+import { formatTime12Hour } from '../lib/timeFormat';
 import type { Event } from '../types';
 import { describeSetlistReviewAge, isSetlistPendingProcess } from '../lib/setlistReviewAge';
 
@@ -23,6 +25,7 @@ interface SetlistInfo {
 
 interface CalendarGridProps {
   events: Event[];
+  searching?: boolean;
   calendarEntries: CalendarEntry[];
   songLeaderMap: Record<string, string>;
   setlistStatusMap?: Record<string, string>;
@@ -41,10 +44,10 @@ function getInitialCalendarMonth() {
     const parsedMonth = parseISO(`${storedMonth}-01`);
     if (!Number.isNaN(parsedMonth.getTime())) return parsedMonth;
   }
-  return new Date();
+  return parseISO(churchToday());
 }
 
-export function CalendarGrid({ events, calendarEntries, songLeaderMap, setlistStatusMap, setlistInfoMap, onEventClick, onCreateEvent, onEventDateChange }: CalendarGridProps) {
+export function CalendarGrid({ events, searching = false, calendarEntries, songLeaderMap, setlistStatusMap, setlistInfoMap, onEventClick, onCreateEvent, onEventDateChange }: CalendarGridProps) {
   const [currentMonth, setCurrentMonth] = useState(getInitialCalendarMonth);
   const [dragOverDate, setDragOverDate] = useState<string | null>(null);
 
@@ -53,7 +56,17 @@ export function CalendarGrid({ events, calendarEntries, songLeaderMap, setlistSt
   const calStart = startOfWeek(monthStart);
   const calEnd = endOfWeek(monthEnd);
   const days = eachDayOfInterval({ start: calStart, end: calEnd });
-  const calendarToday = startOfDay(new Date());
+  const calendarToday = parseISO(churchToday());
+  const currentKey = format(currentMonth, 'yyyy-MM');
+  const monthCounts = new Map<string, number>();
+  for (const event of events) {
+    const key = event.event_date.slice(0, 7);
+    monthCounts.set(key, (monthCounts.get(key) || 0) + 1);
+  }
+  const monthKeys = [...monthCounts.keys()].sort();
+  const currentCount = monthCounts.get(currentKey) || 0;
+  const closestMatch = monthKeys.find(key => key > currentKey) ?? monthKeys[monthKeys.length - 1];
+  const monthLabel = (value: string) => format(parseISO(value + '-01'), 'MMMM yyyy');
 
   const getEventsForDay = (day: Date) => {
     const dateStr = format(day, 'yyyy-MM-dd');
@@ -99,34 +112,52 @@ export function CalendarGrid({ events, calendarEntries, songLeaderMap, setlistSt
   return (
     <div className="overflow-hidden rounded-[0.9rem] border border-[#d3d4dd] bg-white shadow-none dark:border-white/[0.08] dark:bg-[#121212] dark:shadow-[0_24px_72px_-60px_rgba(0,0,0,0.95)]">
       <div className="flex items-center justify-between border-b border-[#d3d4dd] px-5 py-4 dark:border-white/[0.08]">
-        <button
+        <button type="button"
           onClick={() => setCurrentMonth(subMonths(currentMonth, 1))}
-          className="rounded-full p-2 text-[#62657b] transition-colors hover:bg-[#e6e7ef] hover:text-[#474a65] dark:text-white/[0.58] dark:hover:bg-white/[0.08] dark:hover:text-white"
+          className="grid size-11 shrink-0 place-items-center rounded-full text-[#62657b] transition-colors hover:bg-[#e6e7ef] hover:text-[#474a65] dark:text-white/[0.58] dark:hover:bg-white/[0.08] dark:hover:text-white"
           aria-label="Previous month"
         >
           <ChevronLeft className="h-5 w-5" />
         </button>
         <div className="text-center">
-          <p className="text-[10px] font-black uppercase tracking-[0.24em] text-[#22c55e]">Calendar view</p>
-          <h2 className="mt-1 text-[20px] font-black leading-none text-[#474a65] dark:text-white" style={{ letterSpacing: '-0.025em' }}>
+          <h2 className="text-[21px] font-extrabold leading-snug text-[#33384b] dark:text-white" aria-live="polite">
             {format(currentMonth, 'MMMM yyyy')}
           </h2>
-          {onEventDateChange && (
-            <p className="mt-1 text-[11px] font-semibold text-[#62657b] dark:text-white/40">Drag an event to reschedule it</p>
-          )}
+          <p className="mt-1 text-xs font-medium text-[#575b71] dark:text-white/75" role="status">
+            {searching
+              ? currentCount + ' this month · ' + events.length + (events.length === 1 ? ' match' : ' matches') + ' overall'
+              : currentCount + (currentCount === 1 ? ' event' : ' events')} · Manila time
+          </p>
         </div>
-        <button
+        <button type="button"
           onClick={() => setCurrentMonth(addMonths(currentMonth, 1))}
-          className="rounded-full p-2 text-[#62657b] transition-colors hover:bg-[#e6e7ef] hover:text-[#474a65] dark:text-white/[0.58] dark:hover:bg-white/[0.08] dark:hover:text-white"
+          className="grid size-11 shrink-0 place-items-center rounded-full text-[#62657b] transition-colors hover:bg-[#e6e7ef] hover:text-[#474a65] dark:text-white/[0.58] dark:hover:bg-white/[0.08] dark:hover:text-white"
           aria-label="Next month"
         >
           <ChevronRight className="h-5 w-5" />
         </button>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2 border-b border-[#d3d4dd] px-4 py-2 text-xs font-semibold text-[#474a65] dark:border-white/10 dark:text-white/80">
+        <button type="button" className="min-h-11 rounded-lg border border-[#d3d4dd] px-4 font-bold dark:border-white/20"
+          onClick={() => setCurrentMonth(calendarToday)}>Today</button>
+        {monthKeys.length > 0 && <select aria-label="Jump to a month with events"
+          className="min-h-11 max-w-full rounded-lg border border-[#d3d4dd] bg-white px-3 text-[13px] font-semibold dark:border-white/20 dark:bg-[#191919]"
+          value={currentCount ? currentKey : ''} onChange={e => setCurrentMonth(parseISO(e.target.value + '-01'))}>
+          <option value="" disabled>{searching ? 'Months with results' : 'Months with events'}</option>
+          {monthKeys.map(key => <option key={key} value={key}>{monthLabel(key)} ({monthCounts.get(key)})</option>)}
+        </select>}
+        {searching && !currentCount && closestMatch && <button type="button"
+          onClick={() => setCurrentMonth(parseISO(closestMatch + '-01'))}
+          className="inline-flex min-h-11 items-center gap-1 px-2 font-bold text-emerald-800 dark:text-emerald-300">
+          Show {monthLabel(closestMatch)} <ChevronRight size={14} aria-hidden="true" />
+        </button>}
+        {onEventDateChange && <span className="ml-auto text-[#575b71] dark:text-white/70">Drag an event to reschedule it</span>}
+      </div>
+
       <div className="grid grid-cols-7">
         {WEEKDAYS.map(day => (
-          <div key={day} className="border-b border-[#d3d4dd] bg-[#f8f8fa] px-2 py-3 text-center text-[10px] font-black uppercase tracking-[0.16em] text-[#62657b] dark:border-white/[0.08] dark:bg-transparent dark:text-white/[0.36]">
+          <div key={day} className="border-b border-[#d3d4dd] bg-[#f8f8fa] px-2 py-3 text-center text-[10px] font-black uppercase tracking-[0.16em] text-[#62657b] dark:border-white/[0.08] dark:bg-transparent dark:text-white/70">
             {day}
           </div>
         ))}
@@ -137,7 +168,7 @@ export function CalendarGrid({ events, calendarEntries, songLeaderMap, setlistSt
           const dayEvents = getEventsForDay(day);
           const dayEntries = getEntriesForDay(day);
           const inMonth = isSameMonth(day, currentMonth);
-          const today = isToday(day);
+          const today = isSameDay(day, calendarToday);
           const dateStr = format(day, 'yyyy-MM-dd');
           const isDragOver = dragOverDate === dateStr;
 
@@ -171,6 +202,8 @@ export function CalendarGrid({ events, calendarEntries, songLeaderMap, setlistSt
               <div className="space-y-0.5">
                 {dayEvents.map(event => {
                   const songLeader = songLeaderMap[event.id];
+                  const time = formatTime12Hour(event.start_time);
+                  const details = [event.title, format(day, 'EEE, MMM d, yyyy'), time, songLeader, day < calendarToday ? 'Past' : ''].filter(Boolean).join(' · ');
                   const setlistInfo = setlistInfoMap?.[event.id] || (setlistStatusMap?.[event.id] ? { status: setlistStatusMap[event.id], created_at: '', submitted_at: null } : undefined);
                   const hasApprovedSetlist = setlistInfo?.status === 'approved';
                   const isPastEvent = parseISO(event.event_date) < calendarToday;
@@ -197,17 +230,19 @@ export function CalendarGrid({ events, calendarEntries, songLeaderMap, setlistSt
                       draggable={canDrag}
                       onDragStart={canDrag ? (e) => handleDragStart(e, event.id) : undefined}
                       onClick={(e) => { e.stopPropagation(); onEventClick(event.id); }}
-                      className={`group w-full rounded-md px-1.5 py-1 text-left text-[11px] font-bold transition-colors ${
+                      type="button" aria-label={details}
+                      className={`group min-h-11 w-full break-words rounded-md px-2 py-1.5 text-left text-[12px] font-bold transition-colors ${
                         isPastEvent
-                          ? 'bg-[#f1f2f6] text-[#62657b] hover:bg-[#e6e7ef] hover:text-[#474a65] dark:bg-white/[0.035] dark:text-white/30 dark:hover:bg-white/[0.055] dark:hover:text-white/[0.42]'
+                          ? 'bg-[#f1f2f6] text-[#62657b] hover:bg-[#e6e7ef] hover:text-[#474a65] dark:bg-white/[0.045] dark:text-white/70 dark:hover:bg-white/[0.10] dark:hover:text-white'
                           : 'bg-[#e6e7ef] text-[#474a65] hover:bg-[#d3d4dd] dark:bg-white/[0.08] dark:text-white/[0.82] dark:hover:bg-white/[0.13]'
                       } ${
                         canDrag ? 'cursor-grab active:cursor-grabbing' : ''
                       }`}
-                      title={isPastEvent ? `${songLeader || event.title} (past event)` : songLeader || event.title}
+                      title={details}
                     >
+                      {time && <span className="mb-0.5 block text-[11px] font-bold tabular-nums text-emerald-800 dark:text-emerald-300">{time}</span>}
                       {canDrag && <GripVertical className={`inline h-3 w-3 mr-0.5 opacity-0 group-hover:opacity-50 -ml-0.5 align-text-bottom ${isPastEvent ? 'text-[#62657b] dark:text-white/30' : ''}`} />}
-                      {songLeader || event.title}
+                      {event.title}
                       {(hasApprovedSetlist || showDueIndicator) && (
                         <span
                           className={`inline-block ml-1 h-1.5 w-1.5 rounded-full ${

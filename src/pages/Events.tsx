@@ -45,6 +45,7 @@ import { hasEventScheduleEnded, isEventCompleted } from '../lib/eventLifecycle';
 import { hasEventLifecycleAccess } from '../lib/eventLifecycleAccess';
 import { loadSyncedPreference, saveSyncedPreference } from '../lib/syncedPreferences';
 import { calculatePolicyProposalDueDate, DEFAULT_EVENT_TEMPLATE_POLICIES, eventTemplateFor, normalizeEventTemplatePolicies, type EventTemplatePolicies } from '../lib/eventPolicy';
+import { scheduleSearch } from '../lib/scheduleSearch';
 import { getEventListItems, splitEventList } from '../lib/eventChronology';
 import { getOutMemberIdsForDate, type MemberAvailabilityWindow } from '../lib/memberAvailability';
 import { isParticipantRole } from '../lib/eventAssignmentRoles';
@@ -215,13 +216,22 @@ async function getEventSongArtworkUrls(setlistSongs?: EventSongArtwork[] | null)
   return artworkUrls.slice(0, 4);
 }
 
-function EmptyEventArtwork({ className = 'h-16 w-16' }: { className?: string }) {
-  return (
-    <div className={`relative isolate flex shrink-0 items-center justify-center overflow-hidden rounded-[0.35rem] border border-white/[0.08] bg-[#222222] ${className}`}>
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(255,255,255,0.12),transparent_34%)]" />
-      <Calendar className="relative h-5 w-5 text-white/38" />
-    </div>
-  );
+const gatheringPhotos: Record<string, string> = {
+  'Sunday Service': 'congregation-small',
+  'Prayer Meeting': 'praying',
+  'LGTF (Midweek)': 'singing',
+  Rehearsal: 'production',
+  Rehearsals: 'production',
+  'Revamp Session': 'musicians',
+};
+
+function EmptyEventArtwork({ type, className }: { type: string; className: string }) {
+  const [failed, setFailed] = useState(false);
+  const photo = Object.prototype.hasOwnProperty.call(gatheringPhotos, type) ? gatheringPhotos[type] : null;
+  return photo && !failed ? (
+    <img alt="" className={'object-cover ' + className} src={'/worship/' + photo + '.webp'}
+      loading="lazy" decoding="async" onError={() => setFailed(true)} />
+  ) : <EventArtwork eventType={type} className={className} />;
 }
 
 function PendingSetlistRibbon({ pendingDays, compact = false }: { pendingDays: number; compact?: boolean }) {
@@ -263,6 +273,15 @@ function EventCard({ event, calendarEntries, songLeaderMap, setlistInfoMap, onEv
   const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
   const dayEntries = calendarEntries.filter(e => e.date === event.event_date && e.type === 'leave');
   const songLeader = songLeaderMap?.[event.id];
+  const showType = event.event_type && (songLeader || event.title.trim().toLowerCase() !== event.event_type.trim().toLowerCase());
+  const start = formatTime12Hour(event.start_time);
+  const end = event.end_time && formatTime12Hour(event.end_time);
+  const timeRange = start ? (
+    <span className="inline-flex min-w-0 flex-wrap items-baseline gap-x-1">
+      <span className="whitespace-nowrap">{start}</span>
+      {end && <span className="whitespace-nowrap">– {end}</span>}
+    </span>
+  ) : <span>Time to be arranged</span>;
   const setlistInfo = setlistInfoMap?.[event.id];
   const hasSetlistSongs = (setlistInfo?.songCount ?? 0) > 0;
   const hasApprovedSetlist = setlistInfo?.status === 'approved';
@@ -410,7 +429,7 @@ function EventCard({ event, calendarEntries, songLeaderMap, setlistInfoMap, onEv
       >
       {variant === 'featured' ? (
         <>
-          <div className="relative aspect-[4/3] w-full shrink-0 overflow-hidden rounded-[0.72rem] border border-white/[0.08] bg-[#161a18]">
+          <div className="relative aspect-[3/2] w-full shrink-0 overflow-hidden rounded-[0.72rem] border border-white/[0.08] bg-[#161a18]">
             {setlistInfo?.songCount ? (
               <EventArtwork
                 eventType={event.event_type}
@@ -420,12 +439,12 @@ function EventCard({ event, calendarEntries, songLeaderMap, setlistInfoMap, onEv
                 className="h-full w-full rounded-none border-0"
               />
             ) : (
-              <EmptyEventArtwork className="h-full w-full rounded-none border-0" />
+              <EmptyEventArtwork type={event.event_type} className="h-full w-full rounded-none border-0" />
             )}
             {pendingReviewAge && pendingReviewAge.pendingDays !== null && <PendingSetlistRibbon pendingDays={pendingReviewAge.pendingDays} />}
             <div className="desktop-event-artwork-fade pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/85 to-transparent" />
             <span className="keep-white absolute left-2 top-2 rounded-md border border-white/10 bg-black/75 px-2 py-1 text-[9px] font-black uppercase tracking-[0.08em] text-white shadow-lg backdrop-blur-sm">
-              {format(parseISO(event.event_date), 'MMM dd')}
+              {format(parseISO(event.event_date), 'EEE, MMM d')}
             </span>
             {(showOverdueStyle || showDueSoonStyle || scheduleHasEnded || isPast) && (
               <span className={`keep-white absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-md px-2 py-1 text-[9px] font-black shadow-lg backdrop-blur-sm ${showOverdueStyle ? 'bg-red-500/85 text-white' : showDueSoonStyle ? 'bg-amber-400/90 text-black' : isPast ? 'bg-black/75 text-white/75' : 'bg-amber-400/90 text-black'}`}>
@@ -440,15 +459,13 @@ function EventCard({ event, calendarEntries, songLeaderMap, setlistInfoMap, onEv
             ) : null}
           </div>
           <div className="flex w-full min-w-0 flex-1 flex-col px-1 pb-1 pt-2.5">
-            <p className="truncate text-[13px] font-black leading-snug text-white" style={{ letterSpacing: '-0.015em' }}>{songLeader || event.title}</p>
-            <div className="mt-1 flex min-w-0 items-center gap-1.5">
-              <EventTypeLabel type={event.event_type} />
-              <span className="h-0.5 w-0.5 shrink-0 rounded-full bg-white/25" />
-              <span className="truncate text-[10px] font-semibold text-white/42">{formatTime12Hour(event.start_time || '')}{event.end_time && ` – ${formatTime12Hour(event.end_time)}`}</span>
+            <p className="line-clamp-2 break-words text-[14px] font-extrabold leading-snug text-white" style={{ letterSpacing: '-0.015em' }}>{songLeader || event.title}</p>
+            {showType && <div className="mt-1"><EventTypeLabel type={event.event_type} /></div>}
+            <div className="mt-1.5 flex items-center gap-1 text-xs font-semibold leading-5 text-slate-600 dark:text-white/75 max-[360px]:text-[11px]">
+              <Clock className="h-3.5 w-3.5 shrink-0 max-[360px]:hidden" aria-hidden="true" />
+              {timeRange}
             </div>
-            <div className="mt-auto min-h-6 pt-1">
-              {availabilityBadge}
-            </div>
+            {availabilityBadge && <div className="mt-auto pt-1">{availabilityBadge}</div>}
           </div>
         </>
       ) : variant === 'directory' ? <>
@@ -456,7 +473,7 @@ function EventCard({ event, calendarEntries, songLeaderMap, setlistInfoMap, onEv
         <div className={`event-list-artwork relative shrink-0 overflow-hidden rounded-[0.35rem] ${artworkClassName}`}>
           {hasSetlistSongs ? (
             <EventArtwork eventType={event.event_type} title={event.title} artworkUrls={setlistInfo?.artworkUrls || []} songs={setlistInfo?.artworkSongs} className="h-full w-full rounded-[0.35rem]" />
-          ) : <EmptyEventArtwork className="h-full w-full" />}
+          ) : <EmptyEventArtwork type={event.event_type} className="h-full w-full" />}
           {pendingReviewAge && pendingReviewAge.pendingDays !== null && <PendingSetlistRibbon compact pendingDays={pendingReviewAge.pendingDays} />}
         </div>
         <div className="min-w-0">
@@ -491,7 +508,7 @@ function EventCard({ event, calendarEntries, songLeaderMap, setlistInfoMap, onEv
             className="h-full w-full rounded-[0.35rem]"
           />
         ) : (
-          <EmptyEventArtwork className="h-full w-full" />
+          <EmptyEventArtwork type={event.event_type} className="h-full w-full" />
         )}
         {pendingReviewAge && pendingReviewAge.pendingDays !== null && <PendingSetlistRibbon compact pendingDays={pendingReviewAge.pendingDays} />}
       </div>
@@ -524,13 +541,10 @@ function EventCard({ event, calendarEntries, songLeaderMap, setlistInfoMap, onEv
           )}
         </div>
 
-        <div className="mt-1 flex min-w-0 items-center gap-1.5">
-          <EventTypeLabel type={event.event_type} />
-          <span className="h-0.5 w-0.5 shrink-0 rounded-full bg-white/25" />
-          <Clock className="h-3 w-3 shrink-0 text-white/28" />
-          <span className="truncate text-[12px] font-semibold leading-snug text-white/45">
-            {formatTime12Hour(event.start_time || '')}{event.end_time && ` – ${formatTime12Hour(event.end_time)}`}
-          </span>
+        {showType && <div className="mt-1"><EventTypeLabel type={event.event_type} /></div>}
+        <div className="mt-1 flex min-w-0 items-center gap-1.5 text-xs font-semibold leading-5 text-slate-600 dark:text-white/75">
+          <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          {timeRange}
         </div>
 
         {availabilityBadge}
@@ -992,7 +1006,7 @@ export function Events() {
   };
   const scheduleButton = canShareSchedule && (
     <button type="button" aria-haspopup="dialog" onClick={() => setPublicOpen(true)}
-      className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-[12px] font-bold text-emerald-800 hover:bg-emerald-50 dark:border-white/15 dark:bg-white/[0.06] dark:text-emerald-300">
+      className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-[12px] font-bold text-emerald-800 hover:bg-emerald-50 dark:border-white/15 dark:bg-white/[0.06] dark:text-emerald-300">
       <Globe2 size={16} /> Public schedule
     </button>
   );
@@ -1482,15 +1496,10 @@ export function Events() {
   const pastEvents = events.filter(e => isEventCompleted(e));
   const approvedLeaveToday = calendarEntries.filter(e => e.type === 'leave' && e.date === format(today, 'yyyy-MM-dd')).length;
 
-  const filtered = displayedEvents.filter(e => {
-    const matchSearch = !search || e.title.toLowerCase().includes(search.toLowerCase());
-    const matchTab = activeTab === 'upcoming' ? !isEventCompleted(e) : isEventCompleted(e);
-    return matchSearch && matchTab;
-  });
-  const calendarEvents = events.filter(e => {
-    const matchSearch = !search || e.title.toLowerCase().includes(search.toLowerCase());
-    return matchSearch;
-  });
+  const matchesSearch = scheduleSearch(search);
+  const filtered = displayedEvents.filter(event =>
+    (activeTab === 'upcoming' ? !isEventCompleted(event) : isEventCompleted(event)) && matchesSearch(event));
+  const calendarEvents = events.filter(event => matchesSearch(event));
   // Preserve the saved desktop preference without applying a hidden calendar
   // to portrait search results.
   const showCalendar = desktopView === 'calendar' && (!phone || widePhone);
@@ -1552,7 +1561,7 @@ export function Events() {
               ))}
             </div>
             <PhoneToolbar
-              placeholder="Search events"
+              placeholder="Event, type or date"
               search={search}
               onSearch={setSearch}
               action={canCreateEvent && (
@@ -1628,9 +1637,9 @@ export function Events() {
                   type="text"
                   value={search}
                   onChange={e => setSearch(e.target.value)}
-                  placeholder="Search events..."
+                  placeholder="Event, type or date"
                   aria-label="Search events"
-                  className="h-11 w-full rounded-[0.7rem] border border-white/[0.08] bg-[#101010] pl-10 pr-10 text-[13px] font-semibold text-white outline-none transition-all placeholder:text-white/32 focus:border-[#22c55e]/50 focus:bg-[#151515] focus:ring-4 focus:ring-emerald-500/10"
+                  className="h-11 w-full rounded-[0.7rem] border border-white/[0.08] bg-[#101010] pl-10 pr-10 text-[13px] font-semibold text-white outline-none transition-all placeholder:text-white/65 focus:border-[#22c55e]/50 focus:bg-[#151515] focus:ring-4 focus:ring-emerald-500/10"
                 />
                 {search && (
                   <button onClick={() => setSearch('')} aria-label="Clear event search" className="absolute right-1 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-black/[0.04] hover:text-gray-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22c55e] dark:hover:bg-white/[0.06] dark:hover:text-gray-300">
@@ -1683,8 +1692,12 @@ export function Events() {
           <EmptyState
             icon={<Calendar className="h-8 w-8" />}
             title="No events found"
-            description={search ? 'Try adjusting your search.' : 'Create your first event to get started.'}
-            action={canCreateEvent && cacheState === 'fresh' ? <button aria-haspopup="dialog" onClick={() => openCreateEvent()} className="btn-primary"><Plus className="h-4 w-4" /> Create Event</button> : undefined}
+            description={search ? 'Try a title, gathering type or date, such as Jan 3.' : activeTab === 'past' ? 'Completed events will appear here.' : 'Upcoming gatherings will appear here once scheduled.'}
+            action={search
+              ? <button type="button" className="btn-secondary min-h-11" onClick={() => setSearch('')}>Reset search</button>
+              : canCreateEvent && cacheState === 'fresh' && activeTab !== 'past'
+                ? <button type="button" aria-haspopup="dialog" onClick={() => openCreateEvent()} className="btn-primary"><Plus className="h-4 w-4" /> Create Event</button>
+                : undefined}
           />
         ) : (
           <>
@@ -1692,6 +1705,7 @@ export function Events() {
               <motion.div {...fadeUp(0.1)} className="desktop-event-calendar hidden md:block">
                 <CalendarGrid
                   events={calendarEvents}
+                  searching={Boolean(search.trim())}
                   calendarEntries={calendarEntries}
                   songLeaderMap={songLeaderMap}
                   setlistInfoMap={setlistInfoMap}

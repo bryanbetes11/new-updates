@@ -1,7 +1,7 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
-import { AlertCircle, ArrowLeftRight, Calendar, CheckCircle, Clock, ListChecks, Music, X } from 'lucide-react';
+import { AlertCircle, ArrowLeftRight, Calendar, CalendarCheck, ChevronRight, Clock, Search, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { PageLoader } from '../components/LoadingSpinner';
@@ -9,7 +9,8 @@ import { useRecoverableDraft } from '../hooks/useRecoverableDraft';
 import { draftRecoveryKey } from '../lib/draftRecovery';
 import { personalSchedule, assignmentCalendar } from '../lib/personalSchedule';
 import { saveBlobFile, isFileSaveCanceled } from '../lib/nativeFiles';
-import { compareEventSchedule } from '../lib/eventChronology';
+import { assignmentStatus, assignmentView, type StatusFilter } from '../lib/assignmentView';
+import './my-assignments.css';
 import { formatTime12Hour } from '../lib/timeFormat';
 import { SwapRequestModal } from '../components/SwapRequestModal';
 import { useToast } from '../contexts/ToastContext';
@@ -29,22 +30,8 @@ function ConflictNote({ events }: { events?: NonNullable<EventAssignment['events
   );
 }
 
-type Filter = 'all' | 'confirmed' | 'pending' | 'declined';
-
-function shouldShowInMyAssignments(assignment: EventAssignment, today: string) {
-  const eventDate = assignment.events?.event_date;
-  if (!eventDate) return false;
-
-  // Keep unresolved assignments actionable even after their event date. Once
-  // resolved, historical assignments belong in the event/attendance history.
-  return assignment.status === 'pending' || eventDate >= today;
-}
-
-const STATUS_CONFIG = {
-  confirmed: { label: 'Confirmed', dot: '#16a34a', bg: 'bg-green-50 dark:bg-green-950/60',   text: 'text-green-700 dark:text-green-400', ring: 'ring-green-200 dark:ring-green-700/40' },
-  pending:   { label: 'Pending',   dot: '#d97706', bg: 'bg-amber-50 dark:bg-amber-950/60',   text: 'text-amber-700 dark:text-amber-400', ring: 'ring-amber-200 dark:ring-amber-700/40' },
-  declined:  { label: 'Declined',  dot: '#dc2626', bg: 'bg-red-50   dark:bg-red-950/60',     text: 'text-red-700   dark:text-red-400',   ring: 'ring-red-200   dark:ring-red-700/40'   },
-};
+const statuses: StatusFilter[] = ['all', 'pending', 'confirmed', 'declined'];
+const statusNames = { all: 'All', pending: 'Pending', confirmed: 'Confirmed', declined: 'Declined' };
 
 export function MyAssignments() {
   const { user, profile } = useAuth();
@@ -54,9 +41,27 @@ export function MyAssignments() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [loading, setLoading] = useState(true);
   const [assignments, setAssignments] = useState<EventAssignment[]>([]);
-  const [filter, setFilter] = useState<Filter>(
-    (searchParams.get('status') as Filter) || 'all'
+  const filter = assignmentStatus(searchParams.get('status'));
+  const overlapOnly = searchParams.get('overlap') === '1';
+  const [search, setSearch] = useState('');
+  const searchBox = useRef<HTMLInputElement>(null);
+  const [now, setNow] = useState(() => new Date());
+  const { counts, items, overlapCount, schedule, today, total } = useMemo(
+    () => assignmentView(assignments, now, filter, search, overlapOnly),
+    [assignments, now, filter, search, overlapOnly],
   );
+  const hasFilters = !!search.trim() || filter !== 'all' || overlapOnly;
+
+  useEffect(() => {
+    const update = () => { if (!document.hidden) setNow(new Date()); };
+    const timer = window.setInterval(update, 60_000);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, []);
+
   const [swapModalAssignment, setSwapModalAssignment] = useState<EventAssignment | null>(null);
   const [sentSwapRequests, setSentSwapRequests] = useState<SwapRequest[]>([]);
   const [cancellingSwap, setCancellingSwap] = useState<string | null>(null);
@@ -85,16 +90,12 @@ export function MyAssignments() {
 
   useEffect(() => {
     if (!user) return;
+    let current = true;
     const load = async () => {
       setLoadError(null);
       setLoading(true);
+      setSentSwapRequests([]);
       try {
-        const today = new Intl.DateTimeFormat('en-CA', {
-          timeZone: 'Asia/Manila',
-          year: 'numeric',
-          month: '2-digit',
-          day: '2-digit',
-        }).format(new Date());
         const { data, error } = await supabase
           .from('event_assignments')
           .select('*, events(*), roles(*)')
@@ -102,11 +103,8 @@ export function MyAssignments() {
           .order('created_at', { ascending: false });
         if (error) throw error;
 
-        const list = ((data || []) as EventAssignment[])
-          .filter(a => shouldShowInMyAssignments(a, today))
-          .sort((a, b) => compareEventSchedule(a.events!, b.events!));
-
-        setAssignments(list);
+        if (!current) return;
+        setAssignments((data || []) as EventAssignment[]);
 
         const { data: swapData, error: swapError } = await supabase
           .from('user_availability')
@@ -120,34 +118,27 @@ export function MyAssignments() {
           .neq('request_type', 'leave')
           .not('status', 'in', '("approved","withdrawn")')
           .order('created_at', { ascending: false });
+        if (!current) return;
         if (swapError) throw swapError;
         setSentSwapRequests((swapData || []) as SwapRequest[]);
       } catch {
-        setLoadError('We could not load your assignments. Check your connection and try again.');
+        if (current) setLoadError('We could not load your assignments. Check your connection and try again.');
       } finally {
-        setLoading(false);
+        if (current) setLoading(false);
       }
     };
-    load();
+    void load();
+    return () => { current = false; };
   }, [user, reloadKey]);
 
-  useEffect(() => {
-    const status = searchParams.get('status') as Filter;
-    if (status && ['all', 'confirmed', 'pending', 'declined'].includes(status)) {
-      setFilter(status);
-    }
-  }, [searchParams]);
-
-  const handleFilter = (f: Filter) => {
-    setFilter(f);
-    if (f === 'all') {
-      setSearchParams({});
-    } else {
-      setSearchParams({ status: f });
-    }
+  const handleFilter = (status: StatusFilter, overlaps = overlapOnly) => {
+    const next = new URLSearchParams(searchParams);
+    if (status === 'all') next.delete('status');
+    else next.set('status', status);
+    if (overlaps) next.set('overlap', '1');
+    else next.delete('overlap');
+    setSearchParams(next, { preventScrollReset: true });
   };
-
-  const filtered = filter === 'all' ? assignments : assignments.filter(a => a.status === filter);
 
   const handleConfirm = async (assignment: EventAssignment) => {
     if (!user?.id || confirmingAssignmentId) return;
@@ -159,11 +150,12 @@ export function MyAssignments() {
         .update({ status: 'confirmed', confirmed_at: new Date().toISOString(), decline_reason: null })
         .eq('id', assignment.id)
         .eq('user_id', user.id)
+        .eq('status', assignment.status)
         .select('id, status')
         .maybeSingle();
 
       if (error || data?.status !== 'confirmed') {
-        toast('error', error?.message || 'Could not confirm this assignment');
+        toast('error', error ? 'Could not confirm this assignment. Please try again.' : 'This invitation changed. Refresh your assignments to check it.');
         return;
       }
 
@@ -186,7 +178,7 @@ export function MyAssignments() {
     if (cancellingSwap || !user) return;
     setCancellingSwap(swapId);
     try {
-      const { data, error } = await supabase.from('user_availability').update({ status: 'withdrawn' }).eq('id', swapId).eq('user_id', user.id).select('id, status').single();
+      const { data, error } = await supabase.from('user_availability').update({ status: 'withdrawn' }).eq('id', swapId).eq('user_id', user.id).eq('status', 'pending').select('id, status').single();
       if (error || data?.status !== 'withdrawn') throw error;
       setSentSwapRequests(prev => prev.filter(r => r.id !== swapId));
       dispatchBadgeCountsRefresh();
@@ -198,7 +190,6 @@ export function MyAssignments() {
 
   if (loading) return <PageLoader />;
 
-  const schedule = personalSchedule(assignments);
   const exportCalendar = async () => {
     try {
       const { confirmed } = personalSchedule(assignments);
@@ -210,234 +201,154 @@ export function MyAssignments() {
     }
   };
 
-  const stats = {
-    total:     assignments.length,
-    confirmed: assignments.filter(a => a.status === 'confirmed').length,
-    pending:   assignments.filter(a => a.status === 'pending').length,
-    declined:  assignments.filter(a => a.status === 'declined').length,
-  };
-
-  const filterTabs: { key: Filter; label: string; count: number; icon: React.ReactNode }[] = [
-    { key: 'all',       label: 'All',       count: stats.total,     icon: <ListChecks className="h-3.5 w-3.5" /> },
-    { key: 'confirmed', label: 'Confirmed', count: stats.confirmed, icon: <CheckCircle className="h-3.5 w-3.5" /> },
-    { key: 'pending',   label: 'Pending',   count: stats.pending,   icon: <Clock className="h-3.5 w-3.5" /> },
-    ...(stats.declined > 0
-      ? [{ key: 'declined' as Filter, label: 'Declined', count: stats.declined, icon: <X className="h-3.5 w-3.5" /> }]
-      : []),
-  ];
-
   return (
     <>
-    <div className="page-container page-bottom-pad profile-page-scroll">
-      <div className="app-content-shell space-y-6 pb-6 pt-4 sm:pt-5">
-
-        {/* Header */}
-        <div className="animate-fade-in">
-          <p className="text-[10px] font-mono font-medium uppercase tracking-[0.22em] text-gray-500 dark:text-white/40 mb-2">
-            My Schedule
-          </p>
-          <h1
-            className="text-[2rem] sm:text-[2.6rem] font-black leading-[0.96] text-gray-900 dark:text-white"
-          >
-            My Assignments
-          </h1>
-          <p className="mt-2 text-[13px] text-gray-500 dark:text-white/40 font-light">
-            Your upcoming schedule and any assignments still awaiting your response.
-          </p>
-        </div>
-
-        {/* Filter tabs */}
-        <div className="flex flex-wrap gap-2 animate-fade-in">
-          {filterTabs.map(t => (
-            <button
-              type="button"
-              key={t.key}
-              onClick={() => handleFilter(t.key)}
-              className={`flex items-center gap-1.5 h-11 px-4 rounded-full text-[12px] font-semibold transition-all duration-200 border ${
-                filter === t.key
-                  ? 'bg-brand-600 dark:bg-brand-500 text-white border-brand-600 dark:border-brand-500 shadow-sm'
-                  : 'bg-white dark:bg-white/[0.04] text-gray-500 dark:text-white/40 border-gray-200/80 dark:border-white/[0.07] hover:text-gray-700 dark:hover:text-white/70 hover:border-gray-300 dark:hover:border-white/[0.12]'
-              }`}
-            >
-              {t.icon}
-              <span>{t.label}</span>
-              <span className={`text-[10px] tabular-nums ${filter === t.key ? 'text-white/70' : 'text-gray-400 dark:text-white/25'}`}>
-                {t.count}
-              </span>
-            </button>
-          ))}
-          {!loadError && schedule.confirmed.length > 0 && (
-            <button type="button" onClick={exportCalendar}
-              title="Download all upcoming confirmed dates as a one-time calendar file (.ics)"
-              aria-label={`Save to calendar · ${schedule.confirmed.length} confirmed dates`}
-              className="btn-secondary min-h-11 gap-2 rounded-full px-4 text-xs sm:ml-auto">
-              <Calendar className="h-4 w-4" aria-hidden="true" />
-              Save to calendar ({schedule.confirmed.length})
-            </button>
-          )}
-        </div>
-
-        {/* Assignment list */}
-        <div className="animate-slide-up">
-          {/* List header */}
-          <div className="flex items-center gap-2.5 border-b border-gray-200/80 px-1 py-4 dark:border-white/[0.08]">
-            <div className="h-7 w-7 rounded-lg bg-brand-50 dark:bg-brand-900/30 text-brand-600 dark:text-brand-400 flex items-center justify-center">
-              <Music className="h-3.5 w-3.5" />
-            </div>
-            <span className="text-[13px] font-semibold text-gray-900 dark:text-white">
-              {filter === 'all' ? 'All Assignments' :
-               filter === 'confirmed' ? 'Confirmed' :
-               filter === 'pending' ? 'Pending' : 'Declined'}
-            </span>
-            <span className="ml-auto font-mono text-[11px] text-gray-400 dark:text-white/30 tabular-nums">
-              {filtered.length}
-            </span>
+    <div className="page-container page-bottom-pad profile-page-scroll assignment-page">
+      <div className="assignment-shell">
+        <div className="assignment-top">
+          <div>
+            <h1>My Assignments</h1>
+            <p>Manila time · UTC+8</p>
           </div>
-
-          {/* Error and empty states */}
-          {loadError ? (
-            <div className="bg-white px-5 py-14 text-center dark:bg-white/[0.025]" role="alert">
-              <AlertCircle className="mx-auto h-7 w-7 text-red-500" />
-              <p className="mt-3 text-sm font-semibold text-gray-900 dark:text-white">Unable to load assignments</p>
-              <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-gray-500 dark:text-white/45">{loadError}</p>
-              <button type="button" onClick={() => setReloadKey(value => value + 1)} className="btn-primary mt-4 min-h-11">
-                Try again
-              </button>
-            </div>
-          ) : filtered.length === 0 ? (
-            <div className="bg-white dark:bg-white/[0.025] px-5 py-16 text-center">
-              <div className="h-12 w-12 rounded-2xl bg-gray-100 dark:bg-white/[0.06] flex items-center justify-center mx-auto mb-4">
-                <Calendar className="h-6 w-6 text-gray-400 dark:text-white/30" />
-              </div>
-              <p className="text-[14px] font-medium text-gray-500 dark:text-white/40">
-                No {filter !== 'all' ? filter : ''} assignments
-              </p>
-              <p className="text-[12px] text-gray-400 dark:text-white/25 mt-1">
-                Check back after schedules are published.
-              </p>
-            </div>
-          ) : (
-            <div className="divide-y divide-gray-200/70 dark:divide-white/[0.07]">
-              {filtered.map(a => {
-                const cfg = STATUS_CONFIG[a.status as keyof typeof STATUS_CONFIG];
-                return (
-                  <div
-                    key={a.id}
-                    className="group relative flex w-full flex-col transition-colors duration-150 hover:bg-gray-50 dark:hover:bg-white/[0.03] sm:flex-row sm:items-stretch sm:gap-2 sm:pr-2"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => navigate(`/events/${a.event_id}`, {
-                        state: { returnTo: `${location.pathname}${location.search}` },
-                      })}
-                      className="grid min-w-0 flex-1 grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-3 px-3 pb-2 pt-4 text-left sm:flex sm:gap-4 sm:py-4 sm:pl-5 sm:pr-0"
-                      aria-label={`Open ${a.events?.title || 'event'} assignment`}
-                    >
-                    {/* Date tile */}
-                    {a.events?.event_date && (
-                      <div className="absolute inset-y-4 left-3 flex w-[4.5rem] items-center justify-center sm:static sm:w-auto">
-                        <EventDateChip date={a.events.event_date} compact mobileLarge />
-                      </div>
-                    )}
-
-                    {/* Content */}
-                    <div className="col-start-2 min-w-0 flex-1 sm:col-auto">
-                      <div className="mb-0.5 flex items-center gap-2">
-                        <p className="text-[14px] font-semibold text-gray-900 dark:text-white truncate">
-                          {a.events?.title}
-                        </p>
-                      </div>
-                      <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[13px] text-gray-600 dark:text-white/55">
-                        <span>{a.roles?.name}</span>
-                        {a.events?.event_type && (
-                          <span className="inline-flex align-middle">
-                            <EventTypeLabel type={a.events.event_type} filled />
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                        <span className="inline-flex items-center gap-1 font-mono text-[10px] text-gray-400 dark:text-white/30 uppercase tracking-wide">
-                          <Calendar className="h-3 w-3" />
-                          {a.events?.event_date && format(parseISO(a.events.event_date), 'EEE, MMM d')}
-                        </span>
-                        {a.events?.start_time && (
-                          <span className="inline-flex items-center gap-1 font-mono text-[10px] text-gray-400 dark:text-white/30">
-                            <Clock className="h-3 w-3" />
-                            {formatTime12Hour(a.events.start_time)}{a.events.end_time && ` – ${formatTime12Hour(a.events.end_time)}`}
-                          </span>
-                        )}
-                      </div>
-                      {a.status !== 'declined' && <ConflictNote events={schedule.conflicts.get(a.event_id)} />}
-                      {a.status === 'declined' && a.decline_reason && (
-                        <p className="text-[11px] text-red-500 dark:text-red-400 mt-1.5 italic">
-                          {a.decline_reason}
-                        </p>
-                      )}
-                    </div>
-
-                    {/* Status + chevron */}
-                    <div className="hidden shrink-0 items-center gap-2 sm:flex">
-                      {cfg && (
-                        <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold ring-1 ${cfg.bg} ${cfg.text} ${cfg.ring}`}>
-                          <span className="h-1.5 w-1.5 rounded-full shrink-0" style={{ background: cfg.dot }} />
-                          {cfg.label}
-                        </span>
-                      )}
-                    </div>
-                    </button>
-                    <div className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-3 px-3 pb-4 sm:contents sm:p-0">
-                      <div className="col-start-2 flex min-w-0 flex-wrap items-center gap-2 sm:contents">
-                        {cfg && (
-                          <span className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-[11px] font-bold ring-1 sm:hidden ${cfg.bg} ${cfg.text} ${cfg.ring}`}>
-                            <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: cfg.dot }} />
-                            {cfg.label}
-                          </span>
-                        )}
-                        {cfg && a.status !== 'declined' && (
-                          <span className="h-5 w-px shrink-0 bg-gray-300 dark:bg-white/15 sm:hidden" aria-hidden="true" />
-                        )}
-                        {a.status === 'pending' && (
-                          <button aria-haspopup="dialog"
-                            type="button"
-                            onClick={() => setConfirmModalAssignment(a)}
-                            disabled={confirmingAssignmentId !== null}
-                            className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg bg-brand-500 px-3 text-[11px] font-bold text-white transition hover:bg-brand-400 disabled:cursor-wait disabled:opacity-55 sm:self-center sm:px-2.5 sm:text-[10px]"
-                            aria-label={`Confirm ${a.events?.title || 'assignment'}`}
-                          >
-                            {confirmingAssignmentId === a.id ? 'Confirming…' : 'Confirm'}
-                          </button>
-                        )}
-                        {(a.status === 'pending' || (a.status === 'confirmed' && a.roles?.name === 'All Members')) && (
-                          <button aria-haspopup="dialog" type="button" onClick={() => setDeclineAssignment(a)} aria-label={`Decline ${a.events?.title || 'invitation'}`} className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg border border-gray-200 px-3 text-xs font-bold text-gray-600 dark:border-white/15 dark:text-white/70 sm:self-center">{a.roles?.name === 'All Members' ? "Can't attend" : 'Decline'}</button>
-                        )}
-                        {a.status !== 'declined' && a.roles?.name !== 'All Members' && (
-                          <button aria-haspopup="dialog"
-                            type="button"
-                            title={a.roles?.name === 'Song Leader' ? 'Request Schedule Swap' : 'Find a Sub'}
-                            aria-label={a.roles?.name === 'Song Leader' ? `Request a schedule swap for ${a.events?.title || 'this event'}` : `Find a substitute for ${a.events?.title || 'this event'}`}
-                            onClick={() => setSwapModalAssignment(a)}
-                            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-[11px] font-bold text-gray-600 transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 dark:border-white/[0.09] dark:bg-white/[0.04] dark:text-white/55 dark:hover:border-brand-500/35 dark:hover:bg-brand-500/[0.10] dark:hover:text-brand-300 sm:self-center sm:px-2.5 sm:text-[10px]"
-                          >
-                            <ArrowLeftRight className="h-3.5 w-3.5" />
-                            <span>{a.roles?.name === 'Song Leader' ? 'Swap' : 'Sub'}</span>
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+          {!loadError && schedule.confirmed.length > 0 && (
+            <button type="button" onClick={exportCalendar} className="assignment-export"
+              title="Download all upcoming confirmed dates to a calendar file (.ics)"
+              aria-label={`Save to calendar · ${schedule.confirmed.length} confirmed dates`}>
+              <CalendarCheck size={17} aria-hidden="true" />
+              <span>Save <span className="assignment-to-calendar">to calendar</span><span className="assignment-short">dates</span> ({schedule.confirmed.length})</span>
+            </button>
           )}
         </div>
+
+        {!loadError && (total > 0 || hasFilters) && (
+          <div className="assignment-tools">
+            <div role="group" aria-label="Filter assignments by status" className="assignment-filters">
+              {statuses.map(key => (
+                <button key={key} type="button" aria-pressed={filter === key} onClick={() => handleFilter(key)}
+                  aria-label={statusNames[key] + ' ' + counts[key]}>
+                  <span>{statusNames[key]}</span>
+                  <strong>{counts[key]}</strong>
+                </button>
+              ))}
+            </div>
+            <div className="assignment-find">
+              <div className="assignment-search">
+                <Search size={17} aria-hidden="true" />
+                <input type="search" aria-label="Search by event, role or date" value={search}
+                  placeholder="Event, role or date" autoComplete="off" ref={searchBox}
+                  onChange={event => setSearch(event.target.value)} />
+                {search && <button type="button" aria-label="Clear search" onClick={() => { setSearch(''); searchBox.current?.focus(); }}>
+                  <X size={17} aria-hidden="true" />
+                </button>}
+              </div>
+              {(overlapCount > 0 || overlapOnly) && (
+                <button type="button" className="assignment-overlap" aria-pressed={overlapOnly}
+                  aria-label={`Overlaps · ${overlapCount} assignments`} onClick={() => handleFilter(filter, !overlapOnly)}>
+                  <AlertCircle size={16} aria-hidden="true" /> Overlaps {overlapCount}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {loadError ? (
+          <div className="assignment-empty" role="alert">
+            <AlertCircle className="mx-auto h-7 w-7 text-red-500" />
+            <h2>Unable to load assignments</h2>
+            <p>{loadError}</p>
+            <button type="button" onClick={() => setReloadKey(value => value + 1)}>Try again</button>
+          </div>
+        ) : (
+          <>
+            <p className="sr-only" role="status">{items.length} {filter === 'all' ? '' : filter} {items.length === 1 ? 'assignment' : 'assignments'}{overlapOnly ? ' with overlaps' : ''}</p>
+            {items.length === 0 ? (
+              <div className="assignment-empty">
+                <Calendar size={25} className="mx-auto" aria-hidden="true" />
+                <h2>{hasFilters ? 'No matching assignments' : 'No assignments yet'}</h2>
+                <p>{hasFilters ? 'Try another date or role, or show all assignments.' : 'Your upcoming dates and invitations will appear here.'}</p>
+                {hasFilters && <button type="button" onClick={() => { setSearch(''); handleFilter('all', false); }}>Clear filters</button>}
+              </div>
+            ) : (
+              <ul aria-label="Assignments" className="assignment-list">
+                {items.map((a, index) => {
+                  const event = a.events!;
+                  const date = parseISO(event.event_date);
+                  const role = a.roles?.name;
+                  const isInvitation = role === 'All Members';
+                  const isLeader = role === 'Song Leader';
+                  const earlier = event.event_date < today;
+                  const next = a.status === 'confirmed' && schedule.confirmed[0]?.event.id === event.id;
+                  const name = event.title || event.event_type || 'Gathering';
+                  const time = formatTime12Hour(event.start_time);
+                  const dateText = format(date, 'EEEE, MMMM d, yyyy');
+                  const context = [name, dateText, time, role].filter(Boolean).join(', ');
+                  const status = next ? 'Next confirmed' : statusNames[a.status];
+                  const conflicts = a.status === 'declined' ? undefined : schedule.conflicts.get(a.event_id);
+                  const showSwap = a.status !== 'declined' && !isInvitation;
+                  return (
+                    <li key={a.id}>
+                      {earlier && (index === 0 || items[index - 1].events!.event_date >= today) && (
+                        <h2 className="assignment-history">Earlier dates awaiting a reply</h2>
+                      )}
+                      <div className={'assignment-row' + (next ? ' is-next' : '')}>
+                        <button type="button" className="assignment-details" onClick={() => navigate(`/events/${a.event_id}`, {
+                          state: { returnTo: `${location.pathname}${location.search}` },
+                        })} aria-label={`Open ${context}, ${status}${conflicts?.length ? ', overlapping schedule' : ''}`}>
+                          <time dateTime={event.event_date} className="assignment-day">
+                            <span>{format(date, 'EEE')}</span>
+                            <strong>{format(date, 'dd')}</strong>
+                            <span>{format(date, today.slice(0, 4) === event.event_date.slice(0, 4) ? 'MMM' : 'MMM ’yy')}</span>
+                          </time>
+                          <span className="assignment-info">
+                            <span className="assignment-status" data-status={a.status}>{status}</span>
+                            <strong>{name}</strong>
+                            <span className="assignment-role">
+                              {role || 'Team'}{event.event_type && event.event_type !== name ? ' · ' + event.event_type : ''}
+                            </span>
+                            <span className="assignment-time">
+                              <Clock size={14} aria-hidden="true" />
+                              {time || 'Time to be arranged'}{time && event.end_time && ' – ' + formatTime12Hour(event.end_time)}
+                            </span>
+                            <ConflictNote events={conflicts} />
+                            {a.status === 'declined' && a.decline_reason && (
+                              <span className="assignment-reason">{a.decline_reason}</span>
+                            )}
+                          </span>
+                          <ChevronRight className="assignment-arrow" size={17} aria-hidden="true" />
+                        </button>
+                        {a.status !== 'declined' && <div className="assignment-actions">
+                          {a.status === 'pending' && (
+                            <button type="button" aria-haspopup="dialog" className="assignment-confirm"
+                              onClick={() => setConfirmModalAssignment(a)} disabled={confirmingAssignmentId !== null}
+                              aria-label={`Confirm ${context}`}>{confirmingAssignmentId === a.id ? 'Confirming…' : 'Confirm'}</button>
+                          )}
+                          {(a.status === 'pending' || isInvitation) && (
+                            <button type="button" aria-haspopup="dialog" onClick={() => setDeclineAssignment(a)}
+                              aria-label={`${isInvitation ? "Can't attend" : 'Decline'} ${context}`}>{isInvitation ? "Can’t attend" : 'Decline'}</button>
+                          )}
+                          {showSwap && (
+                            <button type="button" aria-haspopup="dialog"
+                              aria-label={`${isLeader ? 'Swap' : 'Find a sub'} for ${context}`} onClick={() => setSwapModalAssignment(a)}>
+                              <ArrowLeftRight size={15} aria-hidden="true" />{isLeader ? 'Swap' : 'Find a sub'}
+                            </button>
+                          )}
+                        </div>}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </>
+        )}
 
         {/* ── Sent Swap Requests ── */}
         {sentSwapRequests.length > 0 && (
-          <div className="space-y-3">
+          <div className="mt-8 space-y-3">
             <div className="flex items-center gap-2 px-0.5">
               <ArrowLeftRight className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
-              <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-gray-500 dark:text-white/45">Your Sub & Swap Requests</span>
-              <span className="text-[10px] font-mono text-gray-400 dark:text-white/25 tabular-nums ml-auto">{sentSwapRequests.length}</span>
+              <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-gray-600 dark:text-white/70">Your Sub & Swap Requests</span>
+              <span className="text-[10px] font-mono text-gray-600 dark:text-white/70 tabular-nums ml-auto">{sentSwapRequests.length}</span>
             </div>
 
             <div
@@ -446,7 +357,7 @@ export function MyAssignments() {
             >
               <div className="divide-y divide-gray-100 dark:divide-white/[0.05] bg-white dark:bg-white/[0.025]">
                 {sentSwapRequests.map(req => {
-                  const targetName = req.target?.nickname || `${req.target?.first_name} ${req.target?.last_name}`.trim();
+                  const targetName = req.target?.nickname || [req.target?.first_name, req.target?.last_name].filter(Boolean).join(' ') || 'Team member';
                   const isTargetResponded = !!req.target_response_at;
                   const isSub = req.request_type === 'sub';
                   const statusConfig: Record<string, { label: string; dot: string; bg: string; text: string; ring: string }> = {
@@ -469,7 +380,7 @@ export function MyAssignments() {
                         <p className="text-[13px] font-semibold text-gray-900 dark:text-white truncate leading-tight">
                           {isSub ? `Sub request to ${targetName}` : `Swap with ${targetName}`}
                         </p>
-                        <p className="text-[11px] text-gray-500 dark:text-white/40 font-mono mt-0.5 truncate">
+                        <p className="text-[11px] text-gray-600 dark:text-white/70 font-mono mt-0.5 truncate">
                           {req.requester_assignment?.events?.title}
                           {!isSub && (
                             <>
@@ -478,7 +389,7 @@ export function MyAssignments() {
                             </>
                           )}
                         </p>
-                        <p className="text-[10px] text-gray-400 dark:text-white/25 font-mono mt-0.5">
+                        <p className="text-[10px] text-gray-600 dark:text-white/70 font-mono mt-0.5">
                           {format(parseISO(req.created_at), 'MMM d, yyyy')}
                         </p>
                       </div>
@@ -514,9 +425,17 @@ export function MyAssignments() {
     </div>
       <Modal open={!!declineAssignment} onClose={() => { if (!decliningRef.current) setDeclineAssignment(null); }} title={declineAssignment?.roles?.name === 'All Members' ? "Can't attend" : 'Decline assignment'} size="sm" closeOnBackdrop={!declining} closeOnEscape={!declining}>
         <div className="space-y-4">
-          <p className="font-bold">{declineAssignment?.events?.title}</p>
+          <div>
+            <p className="font-bold">{declineAssignment?.events?.title}</p>
+            {declineAssignment?.events && <p className="mt-1 text-sm text-gray-600 dark:text-white/80">
+              {[declineAssignment.roles?.name, format(parseISO(declineAssignment.events.event_date), 'EEE, MMM d, yyyy'), formatTime12Hour(declineAssignment.events.start_time)].filter(Boolean).join(' · ')}
+            </p>}
+          </div>
           <label className="block text-sm">Reason<textarea aria-label="Reason for declining" value={declineReason} onChange={event => setDeclineReason(event.target.value)} disabled={declining} className="input-field mt-2 min-h-24" /></label>
-          <p className="text-xs text-gray-500 dark:text-gray-400">{declineRecovery.available ? 'Your reason is kept on this device until you submit or discard it.' : 'Draft recovery is unavailable. Keep this form open.'}</p>
+          <p className="text-xs text-gray-600 dark:text-gray-300">
+            {declineRecovery.restored && <strong>Draft restored. </strong>}
+            {declineRecovery.available ? 'Your reason stays on this device until you submit or discard it.' : 'Draft recovery is unavailable. Keep this form open.'}
+          </p>
           <div className="flex flex-wrap justify-end gap-2"><button type="button" disabled={declining} className="btn-secondary min-h-11" onClick={() => { declineRecovery.discard(); setDeclineAssignment(null); }}>Discard</button><button type="button" disabled={declining || !declineReason.trim()} className="btn-primary min-h-11" onClick={() => void handleDecline()}>{declining ? 'Saving…' : 'Save response'}</button></div>
         </div>
       </Modal>
@@ -541,7 +460,7 @@ export function MyAssignments() {
               type="button"
               onClick={() => setConfirmModalAssignment(null)}
               disabled={confirmingAssignmentId !== null}
-              className="h-11 flex-1 rounded-xl border border-gray-200 text-sm font-bold text-gray-600 transition hover:bg-gray-50 disabled:opacity-50 dark:border-white/[0.08] dark:text-white/55 dark:hover:bg-white/[0.05]"
+              className="h-11 flex-1 rounded-xl border border-gray-200 text-sm font-bold text-gray-600 transition hover:bg-gray-50 disabled:opacity-50 dark:border-white/[0.08] dark:text-white/70 dark:hover:bg-white/[0.05]"
             >
               Cancel
             </button>
@@ -549,7 +468,7 @@ export function MyAssignments() {
               type="button"
               onClick={() => void handleConfirm(confirmModalAssignment)}
               disabled={confirmingAssignmentId !== null}
-              className="h-11 flex-[1.25] rounded-xl bg-brand-500 text-sm font-black text-white transition hover:bg-brand-400 disabled:cursor-wait disabled:opacity-60"
+              className="h-11 flex-[1.25] rounded-xl bg-emerald-700 text-sm font-bold text-white transition hover:bg-emerald-800 dark:bg-emerald-400 dark:text-gray-950 disabled:cursor-wait disabled:opacity-60"
             >
               {confirmingAssignmentId ? 'Confirming…' : 'Confirm Assignment'}
             </button>
@@ -573,25 +492,25 @@ export function MyAssignments() {
 
             <dl className="divide-y divide-gray-100 rounded-2xl border border-gray-200/80 px-4 dark:divide-white/[0.06] dark:border-white/[0.07]">
               <div className="flex items-center justify-between gap-4 py-3">
-                <dt className="text-xs font-semibold text-gray-500 dark:text-white/40">Your role</dt>
+                <dt className="text-xs font-semibold text-gray-600 dark:text-white/70">Your role</dt>
                 <dd className="text-right text-sm font-bold text-gray-900 dark:text-white">{confirmModalAssignment.roles?.name}</dd>
               </div>
               <div className="flex items-center justify-between gap-4 py-3">
-                <dt className="text-xs font-semibold text-gray-500 dark:text-white/40">Date</dt>
+                <dt className="text-xs font-semibold text-gray-600 dark:text-white/70">Date</dt>
                 <dd className="text-right text-sm font-bold text-gray-900 dark:text-white">
                   {format(parseISO(confirmModalAssignment.events.event_date), 'EEEE, MMMM d, yyyy')}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-4 py-3">
-                <dt className="text-xs font-semibold text-gray-500 dark:text-white/40">Time</dt>
+                <dt className="text-xs font-semibold text-gray-600 dark:text-white/70">Manila time</dt>
                 <dd className="text-right text-sm font-bold text-gray-900 dark:text-white">
-                  {formatTime12Hour(confirmModalAssignment.events.start_time)}
-                  {confirmModalAssignment.events.end_time ? ` – ${formatTime12Hour(confirmModalAssignment.events.end_time)}` : ''}
+                  {formatTime12Hour(confirmModalAssignment.events.start_time) || 'Time to be arranged'}
+                  {confirmModalAssignment.events.start_time && confirmModalAssignment.events.end_time ? ` – ${formatTime12Hour(confirmModalAssignment.events.end_time)}` : ''}
                 </dd>
               </div>
             </dl>
 
-            <p className="mx-auto max-w-[19rem] text-balance text-center text-xs leading-relaxed text-gray-500 dark:text-white/40">
+            <p className="mx-auto max-w-[19rem] text-balance text-center text-xs leading-relaxed text-gray-600 dark:text-white/70">
               {confirmModalAssignment.roles?.name === 'All Members' ? 'Confirming means you plan to attend this event.' : 'Confirming means you are available and committed to serve in this role.'}
             </p>
           </div>

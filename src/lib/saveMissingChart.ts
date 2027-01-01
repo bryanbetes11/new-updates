@@ -11,7 +11,10 @@ export async function saveMissingChart(song: ChartSong, draft: ChartDraft, orgId
     chordpro_text: text,
     ...(!song.song_key ? { song_key: key } : {}),
   }).eq('org_id', orgId).eq('id', song.id);
-  if (checkCredit) query = query.eq('title', song.title).eq('artist', song.artist);
+  if (checkCredit) {
+    query = query.eq('title', song.originalTitle ?? song.title);
+    query = song.artist ? query.eq('artist', song.artist) : query.or('artist.is.null,artist.eq.""');
+  }
   query = song.chordpro_text == null ? query.is('chordpro_text', null) : query.eq('chordpro_text', song.chordpro_text);
   if (!song.song_key) query = query.or('song_key.is.null,song_key.eq.""');
   const { data, error } = await withSaveTimeout(query.select('id, chordpro_text, song_key').maybeSingle());

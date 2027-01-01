@@ -4,7 +4,9 @@ Open **Songs → Chart Library → Upload Files**. Select a SongbookPro sharing 
 
 **Uploads** holds alternate arrangements. **In Songs** shows the charts already attached to team songs. Uploading or removing a version never edits a song or changes a setlist. Reimporting identical title, artist, key and normalized chart text skips the duplicate.
 
-Choose **Compare SongbookPro** to scan saved songs with the desktop extension or open an exported .sbp file. Review the exact matches. On the live site, select the optional fill checkbox to attach charts to songs with matching titles and artists. The save checks that the existing chart is still empty.
+Choose **Compare SongbookPro** to scan saved songs with the desktop extension or open an exported .sbp file. During review, unique title and artist matches default to the song missing a chart. For other versions with a matching title, choose a song or **Library only**. Choose one version per song. **Save & Assign** saves the selected uploads and attaches the chosen versions. Songs with existing charts are protected.
+
+For a previous upload, open **Uploads**, preview the arrangement and choose a destination under **Assign to Song**. Confirm with **Assign to Song**. This reuses the upload, keeps the team key if set and fills the song's empty chart for Live Mode.
 
 ## Storage and rollout
 

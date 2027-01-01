@@ -341,7 +341,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
     if (activeScopeRef.current !== requestedScope || sequence !== fetchSequenceRef.current) return [];
     const creatorNames = new Map((creators || []).map(person => [person.id, [person.first_name, person.last_name].filter(Boolean).join(' ').trim()]));
     const usages = buildSongUsages({
-      songs: songs.map(song => ({ ...song, creator_name: creatorNames.get(song.created_by) || null })),
+      songs: songs.map(song => ({ ...song, originalTitle: song.title, creator_name: creatorNames.get(song.created_by) || null })),
       setlists: approvedSetlists,
       ruleDays: RULE_DAYS,
       sanitizeTitle: sanitizeSongTitle,
@@ -3033,13 +3033,14 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
         songs={songUsages} canManage={canManageSongLibrary} startCompare={compareRequested} fresh={cacheState === 'fresh'}
         onClose={() => { setCompareRequested(false); setChartLibraryScope(null); }}
         onAttach={async (song, item) => {
-          if (import.meta.env.DEV || !canManageSongLibrary || !profile?.org_id || activeScopeRef.current !== viewScope) {
+          if (import.meta.env.DEV || cacheState !== 'fresh' || !canManageSongLibrary || !profile?.org_id || activeScopeRef.current !== viewScope) {
             throw new Error('Refresh Songs before attaching charts.');
           }
           const patch = await saveMissingChart(song, { key: item.song_key, text: item.chordpro_text }, profile.org_id, true);
           if (activeScopeRef.current === viewScope) {
             setSongUsages(current => current.map(row => row.id === patch.id ? { ...row, ...patch } : row));
             setSelectedChartSong(row => row?.id === patch.id ? { ...row, ...patch } : row);
+            void invalidateDeviceSnapshots(cacheScope, ['library:songs-sets']).catch(() => {});
           }
         }} />}
     </div>

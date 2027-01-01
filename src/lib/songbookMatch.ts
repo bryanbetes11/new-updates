@@ -33,6 +33,32 @@ export function compareCharts(songs: ChartSong[], sources: Credit[]) {
   return { rows, missing, unmatched: missing.filter(song => !covered.has(song.id)) };
 }
 
+// Store the destination the admin actually saw. A refresh must never silently
+// redirect a selection to a second song with the same title.
+export function chartDestinations(songs: ChartSong[], items: Credit[]) {
+  return compareCharts(songs, items).rows.map(row =>
+    row.suggested ? row.targets[0].id : row.targets.length ? undefined : '');
+}
+
+export function planAssignments<T extends Credit>(
+  songs: ChartSong[], items: T[], destinations: (string | undefined)[], excluded: Set<number>,
+) {
+  const available = new Map(songs.filter(song => !hasSongChart(song)).map(song => [song.id, song]));
+  const used = new Set<string>();
+  let unresolved = 0;
+  let conflict = false;
+  const targets = items.flatMap((item, index) => {
+    const id = destinations[index];
+    if (excluded.has(index) || id === '') return [];
+    const song = id && available.get(id);
+    if (!song) { unresolved++; return []; }
+    if (used.has(song.id)) conflict = true;
+    used.add(song.id);
+    return [{ song, item }];
+  });
+  return { targets, unresolved, conflict };
+}
+
 export function validGroupSong(value: unknown): value is GroupSong {
   if (!value || typeof value !== 'object') return false;
   const song = value as Partial<GroupSong>;

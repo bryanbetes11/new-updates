@@ -1,4 +1,4 @@
-import { compareCharts, validGroupSong } from '../src/lib/songbookMatch';
+import { chartDestinations, compareCharts, planAssignments, validGroupSong } from '../src/lib/songbookMatch';
 import { prepareGroupCharts } from '../src/lib/chartLibrary';
 
 function check(value: unknown, message: string) {
@@ -17,6 +17,21 @@ check(!compare.rows[3].targets.length, 'do not conflate different titles');
 check(compareCharts([song], [group, group]).rows.every(row => !row.suggested), 'duplicate versions require review');
 check(!compareCharts([song, { ...song, id: 'x' }], [group]).rows[0].suggested, 'duplicate destinations require review');
 check(!compareCharts([song], [saved]).rows[0].suggested, 'different artists require review');
+const mighty = { ...song, id: 'd', title: 'Mighty to Save', artist: 'Hillsong', song_key: 'D' };
+const version = { title: 'Mighty To Save', artist: 'Hillsong Worship', song_key: 'C' };
+const inputs = [group, version, saved, noArtist, { title: 'Different song' }];
+const team = [song, saved, mighty, noArtist];
+const choices = chartDestinations(team, inputs);
+check(choices[0] === song.id && choices[1] === undefined && choices[2] === '' && choices[3] === undefined && choices[4] === '', 'prefill only unique matches and separate ambiguous versions from uploads without a match');
+const pending = planAssignments(team, inputs, choices, new Set());
+check(pending.targets.length === 1 && pending.unresolved === 2, 'unresolved matches need a decision');
+choices[1] = mighty.id;
+choices[3] = '';
+const confirmed = planAssignments(team, inputs, choices, new Set());
+check(!confirmed.conflict && !confirmed.unresolved && confirmed.targets.length === 2 && confirmed.targets[1].song.song_key === 'D' && confirmed.targets[1].item === version, 'explicit version choice preserves the target song key');
+check(planAssignments(team, inputs, choices, new Set([0])).targets.length === 1, 'excluded uploads are not attached');
+check(planAssignments(team, [group, group], [song.id, song.id], new Set()).conflict, 'block two versions for one song');
+check(planAssignments([saved], [group], [saved.id], new Set()).unresolved === 1, 'block stale assignments after a chart was added');
 check(compareCharts([{ ...song, chordpro_text: '  ' }], []).unmatched.length === 1, 'blank chart text is missing');
 check(!validGroupSong({ ...group, id: '../other' }) && validGroupSong(group), 'require group entry identifiers');
 

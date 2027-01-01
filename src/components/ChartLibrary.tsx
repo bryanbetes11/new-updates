@@ -8,11 +8,12 @@ import { matchesSongSearch } from '../lib/songPicker';
 import { Modal } from './Modal';
 import { SongChartViewer } from './SongChartViewer';
 import { SongbookCompare } from './SongbookCompare';
-import { compareCharts } from '../lib/songbookMatch';
+import { chartDestinations, compareCharts, planAssignments } from '../lib/songbookMatch';
 
 type Review = Awaited<ReturnType<typeof prepareLibraryUpload>>;
 type Preview = { chart: LibraryInput; uploadId?: string };
 const muted = 'text-xs leading-5 text-gray-500 dark:text-gray-400';
+const songName = (song: ChartSong) => [song.title, song.artist || 'Artist not listed', song.song_key && 'Key ' + song.song_key].filter(Boolean).join(' · ');
 
 function ChartLabel({ chart }: { chart: Pick<ChartSong, 'title' | 'artist' | 'song_key'> }) {
   return <>
@@ -34,13 +35,14 @@ export function ChartLibrary({ songs, canManage, onClose, startCompare = false, 
   const [inSongs, setInSongs] = useState(false);
   const [review, setReview] = useState<Review>();
   const [comparing, setComparing] = useState(startCompare && canManage);
-  const [attach, setAttach] = useState(false);
+  const [destinations, setDestinations] = useState<(string | undefined)[]>([]);
+  const [destination, setDestination] = useState('');
   const comparison = useMemo(() => compareCharts(songs, review?.items || []), [songs, review]);
   const startReview = useCallback((selection: Review) => {
-    setAttach(false);
+    setDestinations(chartDestinations(songs, selection.items));
     setExcluded(new Set());
     setReview(selection);
-  }, []);
+  }, [songs]);
   const [manual, setManual] = useState(false);
   const [draft, setDraft] = useState({ title: '', artist: '', text: '', key: '' });
   const [excluded, setExcluded] = useState(new Set<number>());
@@ -54,8 +56,14 @@ export function ChartLibrary({ songs, canManage, onClose, startCompare = false, 
   const existing = songs.filter(song => hasSongChart(song) && song.chordpro_text && matchesSongSearch(song, query));
   const total = inSongs ? existing.length : library.total;
   const chosen = review?.items.filter((_, i) => !excluded.has(i)) || [];
-  const fillable = comparison.rows.flatMap((row, i) => row.suggested && review && !excluded.has(i)
-    ? [{ song: row.targets[0], item: review.items[i] }] : []);
+  const plan = planAssignments(songs, review?.items || [], destinations, excluded);
+  const uploads = useMemo(() => compareCharts(songs, library.items), [songs, library.items]);
+  const suggestions = preview?.uploadId ? compareCharts(songs, [preview.chart]).rows[0].targets : [];
+  const otherSongs = comparison.missing.filter(song => !suggestions.includes(song)).sort((a,b) => a.title.localeCompare(b.title));
+  const target = comparison.missing.find(song => song.id === destination);
+  const canAssign = canManage && !localChartPreview && fresh;
+  const assignUpload = !!preview?.uploadId && canAssign && !removing && comparison.missing.length > 0;
+  const blocked = !localChartPreview && (!fresh || !!plan.unresolved || plan.conflict);
   const canSave = canManage && !!library.scope && !busy;
   const run = async (label: string, task: () => Promise<void>) => {
     if (busy) return;
@@ -81,7 +89,8 @@ export function ChartLibrary({ songs, canManage, onClose, startCompare = false, 
     setPreview(undefined);
     setManual(false);
     setComparing(false);
-    setAttach(false);
+    setDestinations([]);
+    setDestination('');
     setDraft({ title: '', artist: '', text: '', key: '' });
     setReview(undefined);
     setQuery('');
@@ -102,28 +111,40 @@ export function ChartLibrary({ songs, canManage, onClose, startCompare = false, 
     if (!canSave || !library.scope) return;
     const selected = sync?.items ?? chosen;
     const targets = sync ? compareCharts(songs, selected).rows.flatMap((row, i) =>
-      row.suggested ? [{ song: row.targets[0], item: selected[i] }] : []) : fillable;
+      row.suggested ? [{ song: row.targets[0], item: selected[i] }] : []) : plan.targets;
+    if (!sync && blocked) throw new Error('Check the selected songs before importing.');
     if (sync && (!fresh || localChartPreview || targets.length !== selected.length)) {
       throw new Error('The library changed. Compare again before syncing.');
     }
     const count = await addLibraryCharts(library.scope, selected);
     const skipped = selected.length - count + (review?.duplicates || 0);
     let report = count + (count === 1 ? ' chart added.' : ' charts added.') + (skipped ? ' ' + skipped + (skipped === 1 ? ' duplicate skipped.' : ' duplicates skipped.') : '');
-    if ((sync || attach) && !localChartPreview) {
+    if (!localChartPreview) {
       const failed: string[] = [];
       for (const { song, item } of targets) {
         try { await onAttach(song, item); }
         catch { failed.push(song.title); }
       }
-      report += ' Filled ' + (targets.length - failed.length) + ' missing charts.';
+      const assigned = targets.length - failed.length;
+      if (assigned) report += ' Assigned to ' + assigned + (assigned === 1 ? ' song.' : ' songs.');
+      if (selected.length > targets.length) report += ' Saved only in Uploads (' + (selected.length - targets.length) + ').';
       if (sync?.rejected.length) report += ' ' + sync.rejected.length + ' unreadable charts skipped.';
       if (sync && targets.length === 20) report += ' Run sync again to check for more matches.';
-      if (failed.length) report += ' Check these songs in Songs before retrying — ' + failed.join(', ');
+      if (failed.length) report += ' Saved to Uploads but not assigned. Check ' + failed.join(', ') + ' before retrying.';
     }
     done(report);
   });
   const open = (row: LibraryRow) => run('Opening chart…', async () => {
-    if (library.scope) setPreview({ chart: await getLibraryChart(library.scope, row.id), uploadId: row.id });
+    if (!library.scope) return;
+    const chart = await getLibraryChart(library.scope, row.id);
+    const matches = compareCharts(songs, [chart]).rows[0].targets;
+    setDestination(matches.length === 1 ? matches[0].id : '');
+    setPreview({ chart, uploadId: row.id });
+  });
+  const assign = () => run('Assigning chart…', async () => {
+    if (!assignUpload || !preview || !target) return;
+    await onAttach(target, preview.chart);
+    done('Chart assigned to ' + target.title + '. Available in Songs and Live Mode.');
   });
   const remove = () => run('Removing chart…', async () => {
     if (!canSave || !library.scope || !preview?.uploadId) return;
@@ -141,8 +162,9 @@ export function ChartLibrary({ songs, canManage, onClose, startCompare = false, 
         onClick={() => setRemoving(true)}><Trash2 className="size-4" /> Remove Upload</button>}
       <button type="button" className="btn-secondary" onClick={back} disabled={!!busy}>{removing || !preview ? 'Cancel' : 'Back'}</button>
       {removing ? <button type="button" className="rounded-xl bg-red-600 px-4 py-3 text-sm font-bold text-white" onClick={remove} disabled={!canSave}>Remove</button>
-        : !preview && review ? <button type="button" className="btn-primary disabled:opacity-50" disabled={!canSave || !chosen.length} onClick={() => save()}>
-          {busy || (attach && fillable.length ? 'Add & Fill ' + fillable.length + ' Missing' : 'Add ' + chosen.length + (chosen.length === 1 ? ' Chart' : ' Charts'))}</button>
+        : assignUpload ? <button type="button" className="btn-primary disabled:opacity-50" disabled={!canSave || !target} onClick={assign}>Assign to Song</button>
+        : !preview && review ? <button type="button" className="btn-primary disabled:opacity-50" disabled={!canSave || !chosen.length || blocked} onClick={() => save()}>
+          {busy || (canAssign && plan.targets.length ? 'Save & Assign (' + plan.targets.length + ')' : 'Save to Library (' + chosen.length + ')')}</button>
         : !preview && manual && <button type="button" className="btn-primary" disabled={!canSave || !draft.title.trim() || !draft.text.trim()}
           onClick={() => run('Checking chart…', async () => {
             const item = await libraryInput(draft.text, '', { title: draft.title, artist: draft.artist });
@@ -163,7 +185,23 @@ export function ChartLibrary({ songs, canManage, onClose, startCompare = false, 
       {error && <p role="alert" className="text-sm font-semibold text-red-700 dark:text-red-300">{error}</p>}
       {busy && <p role="status" className={muted}>{busy}</p>}
       {preview ? <>
-        <div className="flex items-center gap-3"><ChartLabel chart={preview.chart} /></div>
+        <div className="flex items-center gap-3"><ChartLabel chart={preview.chart} />
+          <span className={muted}>{preview.chart.chordpro_text.split(/\r?\n/).length} lines</span>
+        </div>
+        {assignUpload && <div className="space-y-2 rounded-xl bg-emerald-50 p-3 text-sm dark:bg-emerald-500/10">
+          <label className="block font-semibold">Assign to Song
+            <select className="input-field mt-1 w-full" value={destination} onChange={e => setDestination(e.target.value)} disabled={!!busy}>
+              <option value="">Choose a song missing a chart</option>
+              {!!suggestions.length && <optgroup label="Matching title">{suggestions.map(song =>
+                <option key={song.id} value={song.id}>{songName(song)}</option>)}</optgroup>}
+              <optgroup label="Other songs without charts">{otherSongs.map(song =>
+                <option key={song.id} value={song.id}>{songName(song)}</option>)}</optgroup>
+            </select>
+          </label>
+          {target && !compareCharts([target], [preview.chart]).rows[0].exact &&
+            <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">The title or artist differs. Check the arrangement before assigning.</p>}
+            <p className={muted}>Only songs without charts are listed. {target && (target.song_key ? 'The team key stays in ' + target.song_key + '.' : 'The song will use the chart’s source key.')}</p>
+        </div>}
         {removing && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800 dark:bg-red-950 dark:text-red-200">
           Remove this version from the Chart Library? Songs and setlists that already use a copy will keep it.</p>}
         <div className="h-[55dvh] min-h-64 overflow-hidden rounded-xl border border-gray-200 dark:border-white/10">
@@ -174,10 +212,13 @@ export function ChartLibrary({ songs, canManage, onClose, startCompare = false, 
         <div>
           <h3 className="font-bold">{chosen.length} of {review.items.length} selected</h3>
           <p className={muted}>{localChartPreview ? 'Saved in this browser for your account only.' : 'Everyone in your organization can search these charts.'} Exact duplicates are skipped. Existing charts are never replaced.</p>
-          {!localChartPreview && !!fillable.length && <label className="mt-2 flex items-center gap-2 text-sm">
-            <input type="checkbox" disabled={!!busy} className="size-5 accent-emerald-600" checked={attach} onChange={e => setAttach(e.target.checked)} />
-            Also fill {fillable.length} missing team charts in Songs and Live Mode (unique title and artist matches only).
-          </label>}
+          {!localChartPreview && <div className="mt-2 rounded-xl bg-emerald-50 p-3 text-sm dark:bg-emerald-500/10">
+            <p className="font-semibold">{plan.targets.length} to assign · {chosen.length - plan.targets.length - plan.unresolved} library only · {plan.unresolved} to review</p>
+            <p className={muted}>Exact matches are selected automatically. Assigning a chart makes it available in Songs and Live Mode. Team keys stay unchanged.</p>
+            {blocked && <p role="alert" className="mt-1 font-semibold text-amber-800 dark:text-amber-300">
+              {!fresh ? 'Refresh Songs to check the latest charts.' : plan.conflict ? 'Choose just one version per song. Set other versions to Library only.' : 'Choose a song or Library only for each highlighted chart.'}
+            </p>}
+          </div>}
           {!!review.duplicates && <p className={muted}>{review.duplicates} duplicate charts in this selection.</p>}
           {!!review.skipped && <p className={muted}>{review.skipped} deleted, empty or non-text songs skipped.</p>}
           {!!review.rejected.length && <details className="mt-2 break-words text-sm text-amber-800 dark:text-amber-300">
@@ -194,7 +235,8 @@ export function ChartLibrary({ songs, canManage, onClose, startCompare = false, 
             onClick={() => setExcluded(excluded.size ? new Set() : new Set(review.items.map((_, i) => i)))}>
             {excluded.size ? 'Select All' : 'Clear Selection'}</button>
           <div className="max-h-[44dvh] divide-y overflow-y-auto rounded-xl border dark:divide-white/10 dark:border-white/10">
-            {review.items.map((item, i) => <div key={i} className="flex items-center pl-3">
+            {review.items.map((item, i) => <div key={i} className="pl-3">
+              <div className="flex items-center">
               <input type="checkbox" aria-label={'Include ' + item.title} className="size-5 shrink-0 accent-emerald-600" disabled={!!busy}
                 checked={!excluded.has(i)} onChange={() => {
                   const next = new Set(excluded);
@@ -204,10 +246,21 @@ export function ChartLibrary({ songs, canManage, onClose, startCompare = false, 
               <button type="button" className={rowClass + ' min-w-0'} disabled={!!busy} onClick={() => setPreview({ chart: item })}>
                 <ChartLabel chart={item} />
                 <span className="max-w-24 text-right text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                  {comparison.rows[i].suggested ? 'Missing chart' : comparison.rows[i].targets.length ? 'Check version' : comparison.rows[i].alreadySaved ? 'Has chart' : 'New song'}
+                  {comparison.rows[i].suggested ? 'Exact match' : comparison.rows[i].targets.length ? 'Check version' : comparison.rows[i].alreadySaved ? 'Has chart' : 'No match'}
                   <span className="block underline">Preview</span>
                 </span>
               </button>
+              </div>
+              {canAssign && !excluded.has(i) && !!comparison.rows[i].targets.length && <label className="mb-3 ml-8 mr-3 block text-xs font-semibold">
+                Assign to Song
+                <select aria-label={'Assign ' + item.title + ' to song'} className={'input-field mt-1 w-full ' + (destinations[i] === undefined ? '!border-amber-500' : '')}
+                  value={destinations[i] ?? 'choose'} disabled={!!busy}
+                  onChange={e => setDestinations(destinations.map((id, n) => n === i ? e.target.value : id))}>
+                  <option value="choose" disabled>Check version and choose a song</option>
+                  {comparison.rows[i].targets.map(song => <option key={song.id} value={song.id}>{songName(song)}</option>)}
+                  <option value="">Library only</option>
+                </select>
+              </label>}
             </div>)}
           </div>
         </div>}
@@ -226,7 +279,7 @@ export function ChartLibrary({ songs, canManage, onClose, startCompare = false, 
           <div className="min-w-48 flex-1">
             <h3 className="font-bold text-emerald-950 dark:text-emerald-100">{localChartPreview ? 'Local Preview' : 'Team Charts'}</h3>
             <p className="mt-1 text-xs leading-5 text-emerald-900 dark:text-emerald-200">{localChartPreview ? 'Uploads stay in this browser for your account. ' : ''}
-              Find these charts in Add Chart and when building a setlist.</p>
+              {canAssign ? 'Open an upload to assign it to a song without a chart.' : 'Browse arrangements or open In Songs to see the charts used in Live Mode.'}</p>
           </div>
           {canManage && <div className="flex flex-wrap gap-2">
             <button type="button" className="btn-secondary" disabled={!canSave} onClick={() => { setNotice(''); setError(''); setManual(true); }}>
@@ -265,8 +318,13 @@ export function ChartLibrary({ songs, canManage, onClose, startCompare = false, 
             {inSongs ? existing.slice(page * pageSize, (page + 1) * pageSize).map(song =>
               <button type="button" className={rowClass} key={song.id} onClick={() => setPreview({ chart: { ...song, chordpro_text: song.chordpro_text! } })}>
                 <ChartLabel chart={song} /><ChevronRight className="size-4" /></button>)
-              : library.items.map(row => <button type="button" key={row.id} className={rowClass} disabled={!!busy} onClick={() => open(row)}>
-                <ChartLabel chart={row} /><span className={muted}>{new Date(row.created_at).toLocaleDateString()}</span><ChevronRight className="size-4" />
+              : library.items.map((row, i) => <button type="button" key={row.id} className={rowClass} disabled={!!busy} onClick={() => open(row)}>
+                <ChartLabel chart={row} />
+                <span className="hidden text-xs text-gray-500 sm:block dark:text-gray-400">{new Date(row.created_at).toLocaleDateString()}</span>
+                {canAssign && (uploads.rows[i].alreadySaved
+                  ? <span className={muted}>Song has chart</span>
+                  : <span className="rounded-lg bg-emerald-50 px-2 py-1 text-xs font-bold text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300">Assign</span>)}
+                <ChevronRight className="size-4" />
               </button>)}
           </div>}
         {(page > 0 || total > pageSize) && <div className="flex items-center justify-between text-sm">

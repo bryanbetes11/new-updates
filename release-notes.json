@@ -1,8 +1,8 @@
 {
-  "headline": "Find missing chord charts in Songs.",
+  "headline": "Assign uploaded charts to songs.",
   "highlights": [
-    "Use Needs Chart to see which songs still need an arrangement.",
-    "Open Chart Library to browse team uploads and preview saved charts.",
-    "Admins can compare saved SongbookPro songs and fill matching gaps without replacing existing charts."
+    "Open Chart Library and choose an upload to assign it to a song for Live Mode.",
+    "Imports now select unique title and artist matches automatically. Review other versions or keep them in the library only.",
+    "Existing charts and team keys stay unchanged."
   ]
 }

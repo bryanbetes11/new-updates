@@ -8,6 +8,7 @@ export type ChartSong = {
   song_key: string;
   chordpro_text?: string | null;
   chart_on_file?: boolean;
+  originalTitle?: string;
 };
 
 export const maxChartSize = 100_000;

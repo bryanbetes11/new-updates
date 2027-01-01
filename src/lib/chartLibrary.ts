@@ -4,7 +4,7 @@ import { readChartUploadFiles } from './songBookProImport';
 import { normalizeSongTitle } from './songTitle';
 import { sameEntry, type GroupSong, type SavedSong } from './songbookMatch';
 
-export type LibraryInput = Omit<ChartSong, 'id' | 'chart_on_file' | 'chordpro_text'> & { chordpro_text: string };
+export type LibraryInput = Pick<ChartSong, 'title' | 'artist' | 'song_key'> & { chordpro_text: string };
 export type LibraryRow = Omit<LibraryInput, 'chordpro_text'> & { id: string; created_at: string };
 export type LibraryChart = LibraryRow & LibraryInput;
 export type LibraryScope = { orgId: string; userId: string };

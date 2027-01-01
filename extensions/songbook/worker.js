@@ -7,7 +7,9 @@ async function inspect(message) {
   const listing = message.action === 'list';
   if (!listing && (!/^[a-f0-9-]{36}$/i.test(message.song?.id) || !message.group)) throw new Error('Invalid song selection.');
   const url = listing ? base : base + '/' + message.song.id + '/edit';
-  const tab = await chrome.tabs.create({ url, active: false });
+  // The list needs a visible frame for SongbookPro to measure row height.
+  // Use a new tab, never navigate or close an existing SongbookPro tab.
+  const tab = await chrome.tabs.create({ url, active: listing });
   try {
     const start = Date.now();
     while (true) {
@@ -24,7 +26,7 @@ async function inspect(message) {
     return response?.result || { error: 'Could not read this page. Try a SongbookPro export.' };
   } finally {
     const current = await chrome.tabs.get(tab.id).catch(() => null);
-    if (current?.url === url && !current.active) await chrome.tabs.remove(tab.id).catch(() => {});
+    if (current?.url === url && (listing || !current.active)) await chrome.tabs.remove(tab.id).catch(() => {});
   }
 }
 

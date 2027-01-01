@@ -54,7 +54,9 @@ fixture=async route=>{
         let title=n===475?'Blessings':'Other '+n,artist=n===475?'Laura Story':'';
         body+='<div style="height:54px;overflow:hidden;position:absolute;top:'+n*54+'px"><a href="/dashboard/songs/00000000-0000-4000-8000-'+String(n).padStart(12,'0')+'"><div><h1>'+title+'</h1><span>'+artist+'</span></div><div><span>G</span></div></a></div>';
       } inside.innerHTML=body;
-    };list.onscroll();</script>`);
+    };
+    inside.innerHTML='<a href="/dashboard/songs/00000000-0000-4000-8000-000000000000"><h1>Measurement</h1></a>';
+    setTimeout(()=>list.onscroll(),750);</script>`);
   if(url.pathname.endsWith('475/edit')){
     reads++;
     return html(group+'<input id="title" value="Blessings"><input id="artist" value="Laura Story"><button role="radio" aria-checked="true" value="col"></button><textarea>G\nExample</textarea>');

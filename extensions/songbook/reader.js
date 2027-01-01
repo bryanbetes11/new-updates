@@ -6,10 +6,23 @@ export async function readGroupList() {
   const anchors = () => [...document.querySelectorAll('a[href^="/dashboard/songs/"]')]
     .filter(a => /^\/dashboard\/songs\/[0-9a-f-]{36}$/i.test(a.pathname) && a.querySelector('h1'));
   const started = Date.now();
-  while ((!anchors().length || !groupName()) && Date.now() - started < 12000) await pause(150);
+  // The virtualizer mounts a single measurement row before rendering its
+  // viewport. Never treat that transient row as the MCJC catalogue.
+  let stableSince = started;
+  let previousCount = 0;
+  while (Date.now() - started < 30000) {
+    const count = anchors().length;
+    if (count !== previousCount) {
+      previousCount = count;
+      stableSince = Date.now();
+    }
+    if (groupName() && count > 1 && Date.now() - stableSince >= 450) break;
+    await pause(150);
+  }
   const first = anchors()[0];
   const group = groupName();
   if (!first || !group) return { error: 'Open SongbookPro Groups, sign in and check your Songs list.' };
+  if (group === 'MCJC Worship' && anchors().length < 2) return { error: 'The song list did not finish loading. Keep Brave visible and try again.' };
   const filtered = () => document.querySelector('input[placeholder="Search..."]')?.value;
   if (filtered()) return { error: 'Clear the SongbookPro search before comparing.' };
   let scroll = first.parentElement;
@@ -21,6 +34,7 @@ export async function readGroupList() {
   const height = scroll?.scrollHeight;
   const rowHeight = first.parentElement.getBoundingClientRect().height;
   const expected = scroll && rowHeight && height % rowHeight === 0 ? height / rowHeight : 0;
+  if (group === 'MCJC Worship' && !scroll) return { error: 'The full MCJC song list is not ready. Please scan again.' };
   let previous = -1;
   while (true) {
     if (groupName() !== group || filtered() || location.pathname !== '/dashboard/songs' ||
@@ -56,7 +70,7 @@ export async function readGroupList() {
 
 export async function readSavedEditor(group, song) {
   const start = Date.now();
-  while (Date.now() - start < 12000) {
+  while (Date.now() - start < 25000) {
     const area = document.querySelector('textarea');
     const title = document.querySelector('input#title')?.value.trim();
     const artist = document.querySelector('input#artist')?.value.trim() || '';

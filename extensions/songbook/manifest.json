@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ServeSync for SongbookPro Groups",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Sync exact matches from MCJC Worship to missing team charts, or compare saved songs and review versions manually.",
   "permissions": ["scripting"],
   "host_permissions": ["https://groups.songbookpro.app/*"],

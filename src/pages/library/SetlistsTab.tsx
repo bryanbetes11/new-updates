@@ -6,7 +6,7 @@ import { relativeEventDay } from '../../lib/workflowDates';
 import { format, parseISO } from 'date-fns';
 import { motion, type Variants } from 'framer-motion';
 import {
-  Music, Upload, CheckCircle, AlertTriangle, Calendar, Search,
+  Music, Upload, CheckCircle, AlertTriangle, Calendar, Search, BookOpen,
   ChevronDown, Trash2, Square, CheckSquare, X,
   Clock, Music2, ArrowUpDown, MoreHorizontal,
   ExternalLink, Globe2, ClipboardPaste, Pencil, FileText, Plus,
@@ -20,6 +20,10 @@ import { Modal } from '../../components/Modal';
 import { EmptyState } from '../../components/EmptyState';
 import { Avatar } from '../../components/Avatar';
 import { SongChartViewer } from '../../components/SongChartViewer';
+import { ChartLibrary } from '../../components/ChartLibrary';
+import { saveMissingChart } from '../../lib/saveMissingChart';
+import { hasSongChart } from '../../lib/chartImport';
+import { matchesSongSearch } from '../../lib/songPicker';
 import { isGuitarRole } from '../../lib/personalCapo';
 import { SongArtwork } from '../../components/SongArtwork';
 import { parseChordProMetadata } from '../../lib/chordPro';
@@ -186,6 +190,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
   const canUseGuitarCapo = userRoles.some(role => role.user_id === user?.id && isGuitarRole(role.roles?.name));
   const viewScope = !authLoading && user?.id && profile?.id === user.id && profile.org_id ? JSON.stringify([user.id, profile.org_id]) : null;
   const cacheScope = viewScope;
+  const [chartLibraryScope, setChartLibraryScope] = useState<string | null>(null);
   const activeScopeRef = useRef(viewScope);
   activeScopeRef.current = viewScope;
   const fetchSequenceRef = useRef(0);
@@ -220,10 +225,11 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
   const [songOptionsId, setSongOptionsId] = useState<string | null>(null);
   const songOptions = songOptionsId ? songUsages.find(song => song.id === songOptionsId) : undefined;
   const [selectModeSongs, setSelectModeSongs] = useState(false);
-  const [activeFilter, setActiveFilter] = useState<'all' | 'meets' | 'recent' | 'never_used'>('all');
+  const [activeFilter, setActiveFilter] = useState<'all' | 'meets' | 'recent' | 'never_used' | 'no_chart'>('all');
   const [songPage, setSongPage] = useState({ resultKey: '', limit: SONG_PAGE_SIZE });
   const [setlistPage, setSetlistPage] = useState({ resultKey: '', limit: SETLIST_PAGE_SIZE });
   const readerRef = useRef<HTMLElement>(null);
+  const songToolsRef = useRef<HTMLDivElement>(null);
   const readerLauncher = useRef<HTMLButtonElement | null>(null);
   const [selectedChartSong, setSelectedChartSong] = useState<SongUsage | null>(null);
   const [songViewerTab, setSongViewerTab] = useState<SongViewerTab>('lyrics');
@@ -259,6 +265,10 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
   const fileRef = useRef<HTMLInputElement>(null);
   const chartFileRef = useRef<HTMLInputElement>(null);
   const canManageSongLibrary = cacheState === 'fresh' && (isOrgAdmin || isAdmin || isPlatformOwner);
+  const [compareRequested, setCompareRequested] = useState(() => new URLSearchParams(location.search).get('compare') === 'songbookpro');
+  useEffect(() => {
+    if (compareRequested && canManageSongLibrary && viewScope && fixedView === 'songs') setChartLibraryScope(viewScope);
+  }, [compareRequested, canManageSongLibrary, viewScope, fixedView]);
   const openChartStorageKey = user?.id ? `${SONG_CHART_OPEN_STORAGE_PREFIX}:${user.id}` : '';
   const ownerFilter = new URLSearchParams(location.search).get('owner');
   const showMySongLeaderSets = !isSongsOnly && ownerFilter === 'me';
@@ -433,27 +443,42 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
 
   useLayoutEffect(() => {
     if (!desktop || !selectedChartSong?.id) {
-      if (desktop && readerLauncher.current?.isConnected) readerLauncher.current.focus();
+      if (desktop && readerLauncher.current?.isConnected) readerLauncher.current.focus({ preventScroll: true });
       readerLauncher.current = null;
       return;
     }
     const reader = readerRef.current;
     if (!reader) return;
+    const tools = songToolsRef.current;
+    const list = reader.previousElementSibling;
     reader.focus({ preventScroll: true });
-    if (reader.getBoundingClientRect().top > window.innerHeight - 420) {
+    // The filters can wrap or gain a selection row while the reader is open.
+    const fitReader = () => {
+      const inset = parseFloat(getComputedStyle(reader).top) || 0;
+      const bounds = list?.getBoundingClientRect();
+      const top = Math.max(bounds?.top ?? 0, inset);
+      // Leave room for pagination when the end of a long list comes into view.
+      // Short search results should still have a full-height reader.
+      const bottom = bounds && bounds.height > window.innerHeight - inset
+        ? Math.max(24, window.innerHeight - bounds.bottom + 2) : 24;
+      reader.style.setProperty('--reader-space', Math.ceil(top + bottom) + 'px');
+    };
+    const measureTools = () => {
+      if (tools) reader.style.setProperty('--song-tools-height', tools.offsetHeight + 'px');
+      fitReader();
+    };
+    measureTools();
+    const observer = new ResizeObserver(measureTools);
+    if (tools) observer.observe(tools);
+    if (list) observer.observe(list);
+    if (reader.getBoundingClientRect().top > window.innerHeight - 420 &&
+        reader.getBoundingClientRect().top > (parseFloat(getComputedStyle(reader).top) || 0) + 1) {
       reader.scrollIntoView({ block: 'start' });
     }
-
-    // The controls above the list can wrap. Fit the pane below them until it
-    // sticks to the header, without resizing the list as the reader grows.
-    const fitReader = () => {
-      const top = Math.max(reader.getBoundingClientRect().top, parseFloat(getComputedStyle(reader).top) || 0);
-      reader.style.setProperty('--reader-top', Math.ceil(top) + 'px');
-    };
-    fitReader();
     window.addEventListener('scroll', fitReader, { passive: true });
     window.addEventListener('resize', fitReader);
     return () => {
+      observer.disconnect();
       window.removeEventListener('scroll', fitReader);
       window.removeEventListener('resize', fitReader);
     };
@@ -1397,7 +1422,8 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
   };
 
   const filteredSongs = songUsages.filter(s => {
-    if (search && !s.title.toLowerCase().includes(search.toLowerCase()) && !s.artist.toLowerCase().includes(search.toLowerCase())) return false;
+    if (search && !matchesSongSearch(s, search)) return false;
+    if (activeFilter === 'no_chart') return !hasSongChart(s);
     if (activeFilter === 'meets') return s.is_safe;
     if (activeFilter === 'recent') return !s.is_safe && s.days_since !== null;
     if (activeFilter === 'never_used') return s.days_since === null;
@@ -1480,11 +1506,12 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
   const meetsCount = songUsages.filter(s => s.is_safe).length;
   const recentCount = songUsages.filter(s => !s.is_safe && s.days_since !== null).length;
   const neverUsed = songUsages.filter(s => s.days_since === null).length;
+  const missingCharts = songUsages.filter(song => !hasSongChart(song)).length;
   const selectedSongLyrics = getEffectiveSongLyrics(selectedChartSong);
   const selectedSongLyricsSource = getSongLyricsSource(selectedChartSong);
 
   const songContent = selectedChartSong && (
-    <div className="flex h-[70vh] min-h-0 flex-col overflow-hidden text-gray-950 dark:text-white">
+    <div key={selectedChartSong.id} className="flex h-[70vh] min-h-0 flex-col overflow-hidden text-gray-950 dark:text-white">
           <div className="flex items-start gap-3 border-b border-black/[0.06] bg-gradient-to-r from-emerald-50 via-white to-white px-5 py-4 dark:border-white/[0.08] dark:from-emerald-500/10 dark:via-white/[0.03] dark:to-transparent">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-500 text-white shadow-lg shadow-emerald-500/25">
               <Music2 className="h-5 w-5" />
@@ -2120,6 +2147,11 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
   }
 
   /* ────────────────────────── Song Results View ────────────────────────── */
+  const chartLibraryButton = viewScope && !offlineMode && <button type="button" aria-haspopup="dialog"
+    className="song-select-action inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-emerald-200 bg-white px-3 text-xs font-bold text-emerald-800 hover:bg-emerald-50 dark:border-emerald-400/25 dark:bg-white/5 dark:text-emerald-300"
+    onClick={() => setChartLibraryScope(viewScope)}>
+    <BookOpen className="size-4" /> Chart Library
+  </button>;
   return (
     <div className="space-y-5 pb-2">
 
@@ -2127,6 +2159,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
         <input ref={chartFileRef} type="file" accept=".cho,.sbp" multiple className="hidden" onChange={e => handleChartUpload(e.target.files)} />
       )}
 
+      <div ref={songToolsRef} className="song-library-tools space-y-5">
       {phone ? (
         <PhoneToolbar
           placeholder="Search title or artist"
@@ -2134,12 +2167,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
           onSearch={query => { setSearch(query); setSelectedSongs(new Set()); }}
           action={selectModeSongs ? (
             <button type="button" className="phone-action" onClick={() => { setSelectModeSongs(false); setSelectedSongs(new Set()); }}>Done</button>
-          ) : canManageSongLibrary && (
-            <button type="button" className="phone-action" onClick={() => chartFileRef.current?.click()}
-              disabled={chartImportPreparing || chartImportSaving} aria-label={chartImportPreparing ? 'Reading chart files' : 'Import SongBookPro charts'}>
-              <Upload className="size-4" /> Import
-            </button>
-          )}
+          ) : chartLibraryButton}
         >
           {selectModeSongs ? (
             <PhoneSelection count={selectedSongs.size} total={filteredSongs.length}
@@ -2155,10 +2183,13 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
                   { value: 'meets', label: 'Meets rule', count: meetsCount },
                   { value: 'recent', label: 'Recently used', count: recentCount },
                   { value: 'never_used', label: 'No prior use', count: neverUsed },
+                  { value: 'no_chart', label: 'Needs Chart', count: missingCharts },
                 ]}
                 count={filteredSongs.length}
                 onChange={setActiveFilter}
               />
+              {canManageSongLibrary && <button type="button" onClick={() => chartFileRef.current?.click()}
+                disabled={chartImportPreparing || chartImportSaving} aria-label="Import directly to Songs">Import</button>}
               {canManageSongLibrary && duplicateSongGroups.length > 0 && (
                 <button type="button" aria-haspopup="dialog" onClick={openDuplicateReview}
                   className="ml-auto flex shrink-0 items-center pr-2">
@@ -2184,6 +2215,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
                 { id: 'meets' as const, label: 'Meets rule', count: meetsCount },
                 { id: 'recent' as const, label: 'Recently used', count: recentCount },
                 { id: 'never_used' as const, label: 'No prior use', count: neverUsed },
+                { id: 'no_chart' as const, label: 'Needs Chart', count: missingCharts },
               ].map(filter => {
                 const active = activeFilter === filter.id;
                 return <button key={filter.id} type="button" onClick={() => setActiveFilter(prev => (prev === filter.id && filter.id !== 'all' ? 'all' : filter.id))} aria-pressed={active} className={`inline-flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 text-[12px] font-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${active ? 'filter-selected' : 'border border-gray-200 bg-white text-gray-700 hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 dark:border-white/[0.08] dark:bg-white/[0.10] dark:text-white dark:hover:border-white/[0.08] dark:hover:bg-white/[0.16]'}`}>
@@ -2198,7 +2230,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
             </div>
             {canManageSongLibrary && (
               <button type="button" onClick={() => chartFileRef.current?.click()} disabled={chartImportPreparing || chartImportSaving} aria-label={chartImportPreparing ? 'Reading chart files' : 'Import SongBookPro charts'} title="Import SongBookPro charts" className="chart-import-button inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-black transition hover:bg-emerald-400 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 disabled:cursor-not-allowed disabled:opacity-60">
-                {desktop ? <><Upload className="h-4 w-4" aria-hidden />Import charts</> : <Plus className="h-5 w-5" aria-hidden="true" />}
+                {desktop ? <><Upload className="h-4 w-4" aria-hidden />Import to Songs</> : <Plus className="h-5 w-5" aria-hidden="true" />}
               </button>
             )}
           </motion.div>
@@ -2219,7 +2251,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
                   : 'bg-gray-100 dark:bg-white/[0.08] text-gray-600 dark:text-white/55 border border-black/[0.06] dark:border-white/[0.07]'
                 }`}
               >
-                {activeFilter === 'meets' ? `Meets the ${RULE_DAYS}-day rule` : activeFilter === 'recent' ? 'Recently used' : 'No prior use'}
+                {activeFilter === 'meets' ? `Meets the ${RULE_DAYS}-day rule` : activeFilter === 'recent' ? 'Recently used' : activeFilter === 'no_chart' ? 'Needs Chart' : 'No prior use'}
                 <X className="h-3 w-3" />
               </button>
               <span className="text-[11px] font-mono text-gray-400 dark:text-white/30">{filteredSongs.length} result{filteredSongs.length !== 1 ? 's' : ''}</span>
@@ -2249,6 +2281,7 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
                 </button>
               )}
             </div>
+            {!selectModeSongs && chartLibraryButton}
             <button
               type="button"
               onClick={() => {
@@ -2308,6 +2341,8 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
           )}
         </>
       )}
+
+      </div>
 
       {/* ── Song list ── */}
       <LibraryResults reader={desktop && songDetails}>
@@ -2994,6 +3029,19 @@ export function SetlistsTab({ initialView = 'setlists', fixedView }: SetlistsTab
       </Modal>
 
       {!desktop && songDetails}
+      {viewScope && chartLibraryScope === viewScope && !offlineMode && <ChartLibrary key={viewScope}
+        songs={songUsages} canManage={canManageSongLibrary} startCompare={compareRequested} fresh={cacheState === 'fresh'}
+        onClose={() => { setCompareRequested(false); setChartLibraryScope(null); }}
+        onAttach={async (song, item) => {
+          if (import.meta.env.DEV || !canManageSongLibrary || !profile?.org_id || activeScopeRef.current !== viewScope) {
+            throw new Error('Refresh Songs before attaching charts.');
+          }
+          const patch = await saveMissingChart(song, { key: item.song_key, text: item.chordpro_text }, profile.org_id, true);
+          if (activeScopeRef.current === viewScope) {
+            setSongUsages(current => current.map(row => row.id === patch.id ? { ...row, ...patch } : row));
+            setSelectedChartSong(row => row?.id === patch.id ? { ...row, ...patch } : row);
+          }
+        }} />}
     </div>
   );
 }

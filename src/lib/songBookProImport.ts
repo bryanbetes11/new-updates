@@ -64,11 +64,11 @@ export async function readChartUploadFiles(files: File[]) {
       const result = readSongBookProArchive(new Uint8Array(await file.arrayBuffer()), file.name);
       charts.push(...result.charts);
       skipped += result.skipped;
-    } else if (/\.cho$/i.test(file.name)) {
+    } else if (/\.(?:cho|chopro|chordpro|crd|txt)$/i.test(file.name)) {
       const text = await file.text();
       if (text.trim()) charts.push({ name: file.name, text });
       else skipped++;
-    } else throw new Error(`${file.name}: choose .cho or .sbp files.`);
+    } else throw new Error(`${file.name}: choose a text chart or SongBookPro export.`);
     if (charts.length > MAX_SONGS || charts.reduce((size, chart) => size + chart.text.length, 0) > MAX_BYTES) {
       throw new Error('This selection is too large. Import up to 500 songs / 20 MB at a time.');
     }

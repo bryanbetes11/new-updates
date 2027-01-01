@@ -1,8 +1,8 @@
 {
-  "headline": "See when you’re serving and which invitations need a reply.",
+  "headline": "Find missing chord charts in Songs.",
   "highlights": [
-    "Find an assignment by role, event or date. Check overlapping times before you confirm.",
-    "Search team events by date and jump to a month that has matching services.",
-    "Review all dates before sharing them on the MCJC Worship page. Visitors see the 9 AM Sunday service time. Team call times stay private."
+    "Use Needs Chart to see which songs still need an arrangement.",
+    "Open Chart Library to browse team uploads and preview saved charts.",
+    "Admins can compare saved SongbookPro songs and fill matching gaps without replacing existing charts."
   ]
 }

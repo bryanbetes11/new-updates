@@ -21,7 +21,8 @@ const SECTION_DIRECTIVE_PATTERN = /\{\s*(start_of_(chorus|verse|bridge|part|tab)
 const END_SECTION_DIRECTIVE_PATTERN = /^\s*\{\s*(end_of_(chorus|verse|bridge|part|tab)|eoc|eov|eob|eop|eot)\s*:?\s*[^}]*\}\s*$/gim;
 
 function isLikelyChordPro(text: string) {
-  return CHORDPRO_DIRECTIVE_PATTERN.test(text) || (CHORDPRO_INLINE_CHORD_PATTERN.test(text) && !BRACKETED_SECTION_PATTERN.test(text));
+  return CHORDPRO_DIRECTIVE_PATTERN.test(text) || /^\[[A-G][#b]?m?\]$/.test(text)
+    || (CHORDPRO_INLINE_CHORD_PATTERN.test(text) && !BRACKETED_SECTION_PATTERN.test(text));
 }
 
 function cleanChordSheetJsChordPro(text: string) {

@@ -11,6 +11,14 @@ export const historyFilters = {
 };
 export type HistoryFilter = keyof typeof historyFilters;
 
+const searchText = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+export function matchesSongSearch(song: { title: string; artist?: string | null }, query: string) {
+  const terms = query.trim().split(/\s+/).map(searchText).filter(Boolean);
+  const haystack = searchText(song.title + ' ' + (song.artist || ''));
+  return terms.every(term => haystack.includes(term));
+}
+
 export function indexPickerSongs(songs: Song[], history: SongHistory | null, event: { event_type: string; event_date: string }, today: string) {
   return songs.map(song => ({
     song,

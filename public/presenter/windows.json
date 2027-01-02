@@ -1,6 +1,6 @@
 {
-  "version": "0.13.7",
-  "notes": "Drag media onto a slide or song section. Only the starting slide shows the thumbnail, and playback continues until the next change. Includes lighter video previews, mute controls, direct song editing, new timers and saved screen settings.",
+  "version": "0.13.8",
+  "notes": "For all 0.13.7 previews and earlier versions. Drag backgrounds onto slides or song sections, mute videos, edit lyrics on the canvas and save screen settings.",
   "size": 9051648,
-  "signature": "iZrigaM4foEg7yp3I5wnFCiwoKWa2VW4QTkmOEZFXL/8UGBw5xZXFdzmh0Rcb5nR09ddlQ4n6sHlBbuPWajbDA=="
+  "signature": "xVUcoOgwEJpW2iftaeq5dNwxQztf8cCYj+g+WkMNfN9XtyFZ72APPAb9eXTvb75rORjJIDJwy4Ijjr0w37xBCA=="
 }

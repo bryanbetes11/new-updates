@@ -1,6 +1,6 @@
 {
-  "version": "0.13.8",
-  "notes": "For all 0.13.7 previews and earlier versions. Drag backgrounds onto slides or song sections, mute videos, edit lyrics on the canvas and save screen settings.",
-  "size": 9051648,
-  "signature": "xVUcoOgwEJpW2iftaeq5dNwxQztf8cCYj+g+WkMNfN9XtyFZ72APPAb9eXTvb75rORjJIDJwy4Ijjr0w37xBCA=="
+  "version": "0.13.9",
+  "notes": "Stay signed in across updates and restarts with Windows Credential Manager. On shared Windows accounts, turn off Keep me signed in. New releases automatically advance beyond the previous version.",
+  "size": 9062400,
+  "signature": "jYUZzzgYErIGFbxzuNf+2vCCr0Dg3qEOBEpRnwKR/7TkX6ntlAcKXPY+tdEAPzfs9JuQ1VRUPiIZ3FYKxFUTCA=="
 }

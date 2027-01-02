@@ -1,6 +1,6 @@
 {
-  "version": "0.13.3",
-  "notes": "Update from ServeSync and keep your sign-in during restarts. The Audience monitor stays visible, toolbar highlights cover each button, and the countdown shows overtime.",
-  "size": 9028608,
-  "signature": "ECxybuWSvVGnwG8/2bfKddYyInoLcbZrZ0qvhmISAr9Ey83mEhYQS3SbqGFycVactzKt3S6Q1sd/5z9nCdFwBA=="
+  "version": "0.13.4",
+  "notes": "Choose swatches, recent colors or a custom shade. Center selected paragraphs and snap boxes to guides. Only Word imports split slides. Manual edits fit on one slide.",
+  "size": 9031680,
+  "signature": "CSz/pU0E7xzdFBOZHoW8ICjBUHTSUpBrXXSgNUhvLkL0QdedDME+x1z4B30xDarTdMtv3WIUjx5SmjJiDuJOCg=="
 }

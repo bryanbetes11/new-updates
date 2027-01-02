@@ -1,5 +1,4 @@
 import { GlassMotionPanel } from './GlassMotionPanel';
-import { ChartNavigation } from './ChartNavigation';
 import { Modal } from './Modal';
 import { useCallback, useLayoutEffect, useRef } from 'react';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
@@ -336,15 +335,6 @@ interface SongChartViewerProps {
   onEditingChange?: (isEditing: boolean) => void;
   onColumnControlsReady?: (control: { mode: 'auto' | 'single'; toggle: () => void }) => void;
   onDisplayKeyChange?: (displayKey: string) => void;
-  externalDesktopNavigation?: boolean;
-  footerNavigation?: {
-    currentLabel: string;
-    nextSongTitle?: string;
-    canGoPrevious: boolean;
-    canGoNext: boolean;
-    onPrevious?: () => void;
-    onNext?: () => void;
-  };
 }
 
 type NoteScope = 'self' | 'team';
@@ -530,8 +520,6 @@ export function SongChartViewer({
   onEditingChange,
   onDisplayKeyChange,
   onColumnControlsReady,
-  footerNavigation,
-  externalDesktopNavigation = false,
 }: SongChartViewerProps) {
   const { user, profile } = useAuth();
   const displaySettingsStorageKey = `${CHART_SETTINGS_STORAGE_KEY}:${user?.id || 'anonymous'}:${preferenceScopeId || 'all-songs'}`;
@@ -1250,17 +1238,23 @@ export function SongChartViewer({
       } finally {
         // Trial column counts can temporarily shorten the document and clamp scroll.
         scroll.scrollTop = previousScrollTop;
+        // Each word is an overflow container. On touch screens the browser
+        // otherwise claims horizontal gestures even when the word fits.
+        if (scroll.closest('.service-mode-song-track')) {
+          const parts = Array.from(columns.querySelectorAll<HTMLElement>('[data-chart-part]'));
+          const wide = new Set(parts.filter(part => part.scrollWidth > part.clientWidth));
+          for (const part of parts) part.toggleAttribute('data-chart-overflow', wide.has(part));
+        }
       }
     };
     layout();
     const observer = new ResizeObserver(layout);
     observer.observe(scroll);
     return () => observer.disconnect();
-  }, [fullBleed, isEditing, pinchingText, lyricFontSize, displaySettings.columns, displaySettings.lyricsOnly, displaySettings.notesEnabled, displaySettings.lyricBold, displaySettings.lyricItalic, displaySettings.chordBold, displaySettings.chordItalic, sectionBadgeFontSize, arrangedChartSections, selfNotes, teamNotes, notesLoading, noteError, privateNotes.error, privateNotes.legacyCount]);
+  }, [fullBleed, isEditing, pinchingText, lyricFontSize, chordFontSize, displaySettings.columns, displaySettings.lyricsOnly, displaySettings.notesEnabled, displaySettings.lyricBold, displaySettings.lyricItalic, displaySettings.chordBold, displaySettings.chordItalic, sectionBadgeFontSize, arrangedChartSections, selfNotes, teamNotes, notesLoading, noteError, privateNotes.error, privateNotes.legacyCount]);
 
   useLayoutEffect(() => { if (!pinchingText) restoreZoomAnchor(); }, [pinchingText, lyricFontSize, restoreZoomAnchor]);
 
-  const chartFooter = footerNavigation && <ChartNavigation {...footerNavigation} />;
 
   return (
     <div
@@ -1290,7 +1284,7 @@ export function SongChartViewer({
         <AnimatePresence initial={false}>
           {showControls && (
             <motion.div
-              className={`flex flex-nowrap items-center gap-1.5 overflow-visible py-1 ${hideTitleHeader ? '-my-1' : 'mt-3 -mb-1'}`}
+              className={`flex items-center gap-1.5 py-1 ${toolbarTarget ? 'flex-wrap' : 'flex-nowrap'} ${!isEditing && toolbarTarget ? 'service-mode-actions' : ''} ${hideTitleHeader ? '-my-1' : 'mt-3 -mb-1'}`}
               initial={false}
               animate={{ height: 'auto', opacity: 1, y: 0, filter: 'blur(0px)' }}
               exit={{ height: 0, opacity: 0, y: -8, filter: 'blur(8px)' }}
@@ -1316,6 +1310,7 @@ export function SongChartViewer({
                 }`}
               >
                 {displayKey || '--'}
+                {toolbarTarget && <span className="text-[10px] leading-3 sm:hidden">Key</span>}
               </button>
               <button
                 type="button"
@@ -1347,7 +1342,7 @@ export function SongChartViewer({
                 <Captions className="h-3.5 w-3.5" />
                 <span>Lyrics</span>
               </button>
-              <button type="button" aria-label="Enable adding notes" aria-pressed={displaySettings.notesEnabled} onClick={() => setDisplaySettings(settings => ({ ...settings, notesEnabled: !settings.notesEnabled }))} className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border-2 px-3 text-[13px] font-bold ${displaySettings.notesEnabled ? 'border-amber-400/40 bg-amber-100 text-amber-900 dark:bg-amber-400/15 dark:text-amber-200' : 'border-black/10 text-gray-500 dark:border-white/10 dark:text-white/60'}`}><StickyNote className="h-3.5 w-3.5" />Notes {displaySettings.notesEnabled ? 'on' : 'off'}</button>
+              <button type="button" aria-label="Enable adding notes" aria-pressed={displaySettings.notesEnabled} onClick={() => setDisplaySettings(settings => ({ ...settings, notesEnabled: !settings.notesEnabled }))} className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border-2 px-3 text-[13px] font-bold ${displaySettings.notesEnabled ? 'border-amber-400/40 bg-amber-100 text-amber-900 dark:bg-amber-400/15 dark:text-amber-200' : 'border-black/10 text-gray-500 dark:border-white/10 dark:text-white/60'}`}><StickyNote className="h-3.5 w-3.5" /><span>Notes<span className="chart-note-state"> {displaySettings.notesEnabled ? 'on' : 'off'}</span></span></button>
 
 
             </>
@@ -1940,8 +1935,8 @@ export function SongChartViewer({
         </div>
       ) : (
         <>
-        <div ref={chartScrollRef} className={`scrollbar-none min-h-0 flex-1 overflow-y-auto ${fullBleed ? `service-mode-chart-scroll ${chartFooter ? 'service-mode-navigation-scroll flex flex-col md:block' : ''} px-4 pt-4 sm:px-6 md:pt-3 md:!pb-0` : 'px-5 py-5'}`}>
-          <div className={`mx-auto w-full ${fullBleed ? `max-w-none ${chartFooter ? 'flex flex-1 flex-col md:block' : ''}` : 'max-w-3xl space-y-4'}`}>
+        <div ref={chartScrollRef} className={`scrollbar-none min-h-0 flex-1 overflow-y-auto ${fullBleed ? 'service-mode-chart-scroll px-4 pt-4 sm:px-6 md:pt-3 md:!pb-0' : 'px-5 py-5'}`}>
+          <div className={`mx-auto w-full ${fullBleed ? 'max-w-none' : 'max-w-3xl space-y-4'}`}>
             {noteError && (
               <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-200">
                 {noteError}
@@ -2056,10 +2051,8 @@ export function SongChartViewer({
               );
             })}
             </div>
-            <div className={fullBleed ? 'mt-auto shrink-0 pt-4 md:hidden' : ''}>{chartFooter}</div>
           </div>
         </div>
-        {fullBleed && !externalDesktopNavigation && <div className="hidden shrink-0 border-t border-black/[0.06] bg-white px-4 py-2 dark:border-white/[0.08] dark:bg-[#111412] md:block" style={{paddingBottom:'max(8px, env(safe-area-inset-bottom))'}}>{chartFooter}</div>}
         </>
       )}
         <Modal open={pendingKey !== undefined} onClose={() => { if (!teamKeySaving) setPendingKey(undefined); }} title={pendingKey === null ? 'Use the setlist key?' : `Change key to ${pendingKey || ''}?`} size="sm" mobileView="dialog" instantOpen>

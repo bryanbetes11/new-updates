@@ -10,14 +10,14 @@ assert.match(
   'shared interactive controls should resolve taps without a browser gesture delay',
 );
 
-assert.match(
+assert.doesNotMatch(
   eventDetail,
-  /title="Enter Live Mode"[\s\S]*?mobileView="dialog"[\s\S]*?instantOpen/,
-  'the Live Mode audience picker should be an immediately mounted mobile dialog',
+  /liveModeAudiencePickerIndex|title="Enter Live Mode"/,
+  'Live Mode must not put a chooser in front of the chart',
 );
 
 assert.match(
   eventDetail,
-  /className="grid grid-cols-2 gap-2\.5 sm:gap-3"/,
-  'Stage and Tech choices should stay side by side on phone layouts',
+  /const openServiceMode =[\s\S]*?setServiceModeIndex\(nextIndex\)/,
+  'Live Mode should open the chart directly',
 );

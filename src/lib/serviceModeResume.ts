@@ -5,7 +5,6 @@ export interface ServiceModeResumeState {
   eventId: string;
   songIndex: number;
   updatedAt: number;
-  audience?: 'stage' | 'tech';
   orgId?: string;
   userId?: string;
   songId?: string;
@@ -55,7 +54,6 @@ export function getActiveServiceMode(orgId?: string | null, userId?: string): Se
       eventId: parsed.eventId,
       songIndex: Math.max(0, parsed.songIndex!),
       updatedAt: parsed.updatedAt!,
-      audience: parsed.audience === 'tech' ? 'tech' : 'stage',
       userId: parsed.userId, orgId: parsed.orgId, songId: parsed.songId,
     };
   } catch {
@@ -64,7 +62,7 @@ export function getActiveServiceMode(orgId?: string | null, userId?: string): Se
   }
 }
 
-export function saveActiveServiceMode(eventId: string, songIndex: number, audience: 'stage' | 'tech' = 'stage', orgId?: string | null, userId?: string, songId?: string) {
+export function saveActiveServiceMode(eventId: string, songIndex: number, orgId?: string | null, userId?: string, songId?: string) {
   const storage = getLocalStorage();
   if (!storage) return;
 
@@ -75,7 +73,7 @@ export function saveActiveServiceMode(eventId: string, songIndex: number, audien
         eventId,
         songIndex: Math.max(0, songIndex),
         updatedAt: Date.now(),
-        audience, orgId: orgId || undefined, userId, songId,
+        orgId: orgId || undefined, userId, songId,
       } satisfies ServiceModeResumeState)
     );
   } catch {
@@ -90,5 +88,5 @@ export function clearActiveServiceMode(eventId?: string) {
 }
 
 export function serviceModeResumePath(state: ServiceModeResumeState) {
-  return `/events/${state.eventId}?mode=restore&song=${state.songIndex}&audience=${state.audience || 'stage'}`;
+  return `/events/${state.eventId}?mode=restore&song=${state.songIndex}&audience=stage`;
 }

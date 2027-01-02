@@ -20,12 +20,14 @@ const original=Object.getOwnPropertyDescriptor(globalThis,'window');
 const values=new Map<string,string>();
 Object.defineProperty(globalThis,'window',{configurable:true,value:{localStorage:{getItem:(key:string)=>values.get(key)??null,setItem:(key:string,value:string)=>values.set(key,value),removeItem:(key:string)=>values.delete(key)}}});
 try {
-  saveActiveServiceMode('event',2,'tech','church','alice','song-c');
+  // Older installations stored a separate Tech view. Its song should now reopen on Stage.
+  values.set('servesync:active-service-mode',JSON.stringify({eventId:'event',songIndex:2,audience:'tech',orgId:'church',userId:'alice',songId:'song-c',updatedAt:Date.now()}));
   const saved=getActiveServiceMode('church','alice');
-  assert(saved?.audience==='tech'&&saved.songId==='song-c','Resume must preserve audience and stable song ID');
-  assert(saved&&serviceModeResumePath(saved).includes('audience=tech'),'Fresh launch must restore Tech');
+  assert(saved?.songIndex===2&&saved.songId==='song-c','Legacy resume must preserve the song position and ID');
+  assert(saved&&serviceModeResumePath(saved).includes('audience=stage'),'Fresh launch must always open the Stage chart');
   assert(getActiveServiceMode('other-church','alice')===null,'Recovery must not cross churches');
-  saveActiveServiceMode('event',2,'tech','church','alice');
+  saveActiveServiceMode('event',2,'church','alice','song-c');
+  assert(getActiveServiceMode('church','alice')?.songId==='song-c','New sessions preserve the selected song');
   assert(getActiveServiceMode('church','bob')===null,'Recovery must not cross accounts');
   values.set('servesync:active-service-mode',JSON.stringify({eventId:'event',songIndex:0.5,updatedAt:Date.now()}));
   assert(getActiveServiceMode()===null,'Fractional indexes must be rejected');

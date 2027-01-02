@@ -1,8 +1,8 @@
 {
-  "headline": "Assign uploaded charts to songs.",
+  "headline": "Open Live Mode straight to your charts.",
   "highlights": [
-    "Open Chart Library and choose an upload to assign it to a song for Live Mode.",
-    "Imports now select unique title and artist matches automatically. Review other versions or keep them in the library only.",
-    "Existing charts and team keys stay unchanged."
+    "Follow the lyrics and chords in setlist order. Swipe left for the next song or right for the previous one.",
+    "See the next song and team key while you scroll. Tap the current title to jump to any song.",
+    "After-service meetings now appear only after Sunday Services."
   ]
 }

@@ -1008,8 +1008,8 @@ html[data-touch-feedback="apple"] :is(nav, aside) .touch-feedback-strong {
     display: none;
   }
 
-  .service-mode-navigation-scroll {
-    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  .service-mode-song-stage .service-mode-chart-scroll {
+    padding-bottom: 16px;
   }
 
   .service-mode-edit-scroll {
@@ -1052,6 +1052,10 @@ html[data-touch-feedback="apple"] :is(nav, aside) .touch-feedback-strong {
     will-change: transform;
   }
 
+  .service-mode-song-track [data-chart-part]:not([data-chart-overflow]) {
+    touch-action: pan-y;
+  }
+
   .service-mode-song-track:active {
     cursor: grabbing;
   }
@@ -1066,8 +1070,30 @@ html[data-touch-feedback="apple"] :is(nav, aside) .touch-feedback-strong {
     will-change: transform;
   }
 
+  @media (max-width: 639px) {
+    .service-mode-chart-toolbar > div {
+      padding-inline: 0.5rem;
+    }
+
+    .service-mode-actions > button {
+      flex: 1 0 0;
+      flex-direction: column;
+      justify-content: center;
+      gap: 2px;
+      height: 46px;
+      padding-inline: 0;
+      font-size: 11px;
+      line-height: 14px;
+    }
+
+    .service-mode-actions .chart-note-state {
+      display: none;
+    }
+  }
+
   .service-mode-chart-footer {
-    touch-action: manipulation;
+    touch-action: pan-y;
+    user-select: none;
   }
 
   @keyframes slideSheet {

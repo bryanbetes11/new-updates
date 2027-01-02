@@ -4,13 +4,15 @@ import { SetlistBuilderPage } from '../components/SetlistBuilderPage';
 import { nativeBackHandlers } from '../lib/nativeBack';
 import { EventUpdateViewTracker } from '../components/EventUpdateViewTracker';
 import { SONG_ROLE_GUIDE } from '../lib/songRoleGuide';
+import { LiveModeEntry } from '../components/LiveModeEntry';
+import { LiveSongTrack } from '../components/LiveSongTrack';
 import { ChartNavigation } from '../components/ChartNavigation';
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, useNavigate, useLocation, type NavigateOptions, type To } from 'react-router-dom';
 import { format, parseISO, differenceInDays } from 'date-fns';
 import { formatInTimeZone } from 'date-fns-tz';
-import { animate, motion, useMotionValue, AnimatePresence, useReducedMotion, type PanInfo } from 'framer-motion';
+import { animate, motion, useMotionValue, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, Clock, Users, Plus, Check, X, Music, Send, ThumbsUp, AlertCircle, Trash2, CheckCircle, AlertTriangle, CreditCard as Edit, ClipboardCheck, Timer, Sparkles, ChevronDown, ChevronRight, Search, GripVertical, ArrowUp, ArrowDown, MessageCircle, FileText, ListOrdered, Pause, Play, Settings2, MoreHorizontal, Upload, Calendar, CalendarOff, Loader2, BellRing, Eye, EyeOff, Lock, Wifi, WifiOff, Smile, Mic, Guitar, KeyboardMusic, Drum, Volume2, Lightbulb, Video, type LucideIcon } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLiveModeSession } from '../hooks/useLiveModeSession';
@@ -76,7 +78,6 @@ import { SongReuseBadge, SongReuseDetails, SongReuseNotice } from '../components
 import { watchSharedTechMessages } from '../lib/sharedTechMessages';
 import { shareText, usesNativeAndroidFiles } from '../lib/nativeFiles';
 import { DEFAULT_STAGE_REQUEST_MESSAGES, DEFAULT_TECH_MODE_MESSAGES, loadStageRequestMessages, loadTechModeMessages, type TechModeMessages } from '../lib/techModeMessages';
-import { TechModeMessageSettings } from '../components/TechModeMessageSettings';
 import { getOutMemberIdsForDate, type MemberAvailabilityWindow } from '../lib/memberAvailability';
 import { canAssignMemberToEventRole, isNonServingEventAssignmentRole, isParticipantRole } from '../lib/eventAssignmentRoles';
 
@@ -177,7 +178,7 @@ const blurUp = (delay = 0) => isDesktopLayout() ? {} : ({
   transition: { duration: 0.85, delay, ease: [0.16, 1, 0.3, 1] as [number, number, number, number] },
 });
 
-const serviceSongPanelTransition = { type: 'tween' as const, duration: 0.24, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] };
+const serviceSongPanelTransition = { type: 'tween' as const, duration: 0.19, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] };
 const serviceSwipeOffsets = [-1, 0, 1] as const;
 const EVENT_CHART_OPEN_STORAGE_PREFIX = 'servesync:event-chart:open-song-id';
 const ALL_MEMBERS_USER_ID = '__all_active_members__';
@@ -654,7 +655,8 @@ export function EventDetail() {
     && a.status === 'confirmed'
     && !isNonServingEventAssignmentRole(a.roles?.name)
   ));
-  const assignedLiveAudience = liveAssignments.some(a => TECH_BOOTH_ROLE_NAMES.has(a.roles?.name.toLowerCase() || '')) ? 'tech' : 'stage';
+  // Everyone opens the chart. Confirmed booth assignments only affect the communications panel.
+  const commsAudience = liveAssignments.some(a => TECH_BOOTH_ROLE_NAMES.has(a.roles?.name.toLowerCase() || '')) ? 'tech' : 'stage';
   const [members, setMembers] = useState<{ id: string; first_name: string; last_name: string; ministry_status: string }[]>([]);
   const [memberRoles, setMemberRoles] = useState<{ user_id: string; role_id: string }[]>([]);
   const [memberAvailability, setMemberAvailability] = useState<MemberAvailabilityWindow[]>([]);
@@ -831,7 +833,6 @@ export function EventDetail() {
   const serviceRefreshInFlight = useRef(false);
   const serviceRefreshScope = useRef('');
   const serviceNotifyUpdate = useRef(() => {});
-  const servicePinchBlockUntil = useRef(0);
   const [serviceColumnControl, setServiceColumnControl] = useState<{ mode: 'auto' | 'single'; toggle: () => void } | null>(null);
   const [serviceChartEditing, setServiceChartEditing] = useState(false);
   const [serviceModeEntering, setServiceModeEntering] = useState(false);
@@ -844,16 +845,13 @@ export function EventDetail() {
   const [serviceSongPickerOpen, setServiceSongPickerOpen] = useState(false);
   const [serviceCloseConfirmOpen, setServiceCloseConfirmOpen] = useState(false);
   const [stageCommsOpen, setStageCommsOpen] = useState(false);
-  const [stageCommsView, setStageCommsView] = useState<'stage' | 'tech'>('stage');
-  const [liveModeAudiencePickerIndex, setLiveModeAudiencePickerIndex] = useState<number | null>(null);
-  const [techMessageSettingsOpen, setTechMessageSettingsOpen] = useState(false);
   const [techModeMessages, setTechModeMessages] = useState<TechModeMessages>(DEFAULT_TECH_MODE_MESSAGES);
   const [stageRequestMessages, setStageRequestMessages] = useState<TechModeMessages>(DEFAULT_STAGE_REQUEST_MESSAGES);
   const [showRehearsalSummary, setShowRehearsalSummary] = useState(false);
-  const liveSession = useLiveModeSession(id, profile?.org_id, user?.id, !offlineMode && serviceModeIndex !== null && canUseServiceModePilot, stageCommsView);
+  const liveSession = useLiveModeSession(id, profile?.org_id, user?.id, !offlineMode && serviceModeIndex !== null && canUseServiceModePilot, commsAudience);
   useScreenAwake(serviceModeIndex !== null);
   const incomingInstructionIds = liveSession.messages.filter(m => m.kind === 'tech_instruction' && m.recipient_id === user?.id && m.status !== 'seen').map(m=>m.id).join(',');
-  useEffect(()=>{ if(incomingInstructionIds && stageCommsView === 'stage') setStageCommsOpen(true); },[incomingInstructionIds,stageCommsView]);
+  useEffect(()=>{ if(incomingInstructionIds && commsAudience === 'stage') setStageCommsOpen(true); },[incomingInstructionIds,commsAudience]);
   const [songPreparation, setSongPreparation] = useState<Record<string, EventSongPreparation>>({});
   const [serviceSongStageWidth, setServiceSongStageWidth] = useState(0);
   const [chartSaving, setChartSaving] = useState(false);
@@ -921,8 +919,8 @@ export function EventDetail() {
   const pendingObservationViewsRef = useRef(new Set<string>());
   const serviceSongStageRef = useRef<HTMLDivElement | null>(null);
   const [serviceToolbarTarget, setServiceToolbarTarget] = useState<HTMLDivElement | null>(null);
-	const serviceModeOverlayRef = useRef<HTMLDivElement | null>(null);
-  const serviceModeCloseButtonRef = useRef<HTMLButtonElement | null>(null);
+  const serviceSongPickerRef = useRef<HTMLDivElement | null>(null);
+  const serviceModeOverlayRef = useRef<HTMLDivElement | null>(null);
   const serviceModeOpenerRef = useRef<HTMLElement | null>(null);
   const serviceSwipeAnimating = useRef(false);
   const serviceQueuedDirection = useRef<-1 | 1 | null>(null);
@@ -1160,14 +1158,21 @@ export function EventDetail() {
     setServiceArrangementOpen(false);
     setServiceAutoScrollEnabled(false);
     setServiceModeEntering(false);
-	setStageCommsView(canPreviewLiveMode ? (params.get('audience') === 'tech' || (!params.has('audience') && savedMode?.audience === 'tech') ? 'tech' : 'stage') : assignedLiveAudience);
+    setStageCommsOpen(false);
     preloadSongNotes(profile?.org_id, user?.id, availableSongs.map(song => song.song_id));
     setServiceModeIndex(restoredIndex);
-  }, [authLoading, canUseServiceModePilot, canPreviewLiveMode, assignedLiveAudience, event?.event_type, id, linkedSetlistSongs, loading, location.pathname, location.search, navigateWithinEvent, serviceModeIndex, setlist?.status, setlistSongs, profile?.org_id, user?.id]);
+  }, [authLoading, canUseServiceModePilot, event?.event_type, id, linkedSetlistSongs, loading, location.pathname, location.search, navigateWithinEvent, serviceModeIndex, setlist?.status, setlistSongs, profile?.org_id, user?.id]);
 
   const linkedReferenceSongs = useMemo(() => linkedSetlistSongs.filter((song):song is SetlistSong => !!song && typeof song === 'object').slice().sort((a,b)=>(a.position||0)-(b.position||0)),[linkedSetlistSongs]);
   const orderedSetlistSongs = useMemo(() => setlistSongs.filter((song):song is SetlistSong => !!song && typeof song === 'object').slice().sort((a,b)=>(a.position||0)-(b.position||0)),[setlistSongs]);
   const serviceModeSongs = event?.event_type === 'Rehearsals' && linkedReferenceSongs.length > 0 ? linkedReferenceSongs : orderedSetlistSongs.length > 0 ? orderedSetlistSongs : linkedReferenceSongs;
+  // Keep failed artwork fallbacks stable across chart, gesture and session updates.
+  const eventDetailArtworkSongs = useMemo(() => showSetlistDetails ? serviceModeSongs.slice(0, 4).map(ss => ({
+    title: ss.songs?.title,
+    artist: ss.songs?.artist,
+    youtube_url: ss.youtube_url || ss.songs?.youtube_url,
+    songs: ss.songs,
+  })) : [], [showSetlistDetails, serviceModeSongs]);
   const serviceUsesLinkedSetlist = serviceModeSongs === linkedReferenceSongs;
   const serviceSourceSetlist = serviceUsesLinkedSetlist ? linkedSetlist : setlist;
   serviceRefreshScope.current = `${id}:${serviceSourceSetlist?.id}`;
@@ -1185,16 +1190,16 @@ export function EventDetail() {
     if (!id || !canUseServiceModePilot || serviceModeIndex === null) return;
     if (serviceModeClosing.current) return;
 
-    saveActiveServiceMode(id, serviceModeIndex, stageCommsView, profile?.org_id, user?.id, serviceModeSongs[serviceModeIndex]?.song_id);
+    saveActiveServiceMode(id, serviceModeIndex, profile?.org_id, user?.id, serviceModeSongs[serviceModeIndex]?.song_id);
     const params = new URLSearchParams(location.search);
     params.set('mode', event?.event_type === 'Rehearsals' ? 'rehearsal' : 'service');
     params.set('song', String(serviceModeIndex));
-    params.set('audience', stageCommsView);
+    params.set('audience', 'stage');
     const nextSearch = params.toString();
     const nextLocation = `${location.pathname}?${nextSearch}`;
     const currentLocation = `${location.pathname}${location.search}`;
     if (nextLocation !== currentLocation) navigateWithinEvent(nextLocation, { replace: true });
-  }, [canUseServiceModePilot, event?.event_type, id, location.pathname, location.search, navigateWithinEvent, serviceModeIndex, stageCommsView, profile?.org_id, user?.id, serviceModeSongs]);
+  }, [canUseServiceModePilot, event?.event_type, id, location.pathname, location.search, navigateWithinEvent, serviceModeIndex, profile?.org_id, user?.id, serviceModeSongs]);
 
 
   useEffect(() => {
@@ -1542,8 +1547,22 @@ export function EventDetail() {
   }, [canUseServiceModePilot, event?.event_type, event?.id, event?.linked_event_id]);
 
   useEffect(() => {
-    if (serviceModeIndex === null) return;
-    serviceModeCloseButtonRef.current?.focus();
+    if (!serviceSongPickerOpen) return;
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !serviceSongPickerRef.current?.contains(event.target)) {
+        setServiceSongPickerOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', dismiss, true);
+    return () => document.removeEventListener('pointerdown', dismiss, true);
+  }, [serviceSongPickerOpen]);
+
+  useEffect(() => {
+    if (serviceModeActive) serviceModeOverlayRef.current?.focus({ preventScroll: true });
+  }, [serviceModeActive]);
+
+  useEffect(() => {
+    if (!serviceModeActive) return;
     const handleKeyDown = (keyboardEvent: KeyboardEvent) => {
       const focusedDialog = (document.activeElement as HTMLElement | null)?.closest('[role="dialog"]');
       if (keyboardEvent.defaultPrevented || (focusedDialog && focusedDialog !== serviceModeOverlayRef.current)) return;
@@ -1563,18 +1582,33 @@ export function EventDetail() {
 		}
 		return;
 	  }
+      if (keyboardEvent.key === 'ArrowLeft' || keyboardEvent.key === 'ArrowRight') {
+        if (serviceSongPickerOpen || serviceCloseConfirmOpen || showRehearsalSummary
+          || serviceChartEditing || serviceArrangementOpen || stageCommsOpen || serviceDisplaySettingsOpen || serviceKeyPickerOpen
+          || keyboardEvent.altKey || keyboardEvent.ctrlKey || keyboardEvent.metaKey || keyboardEvent.shiftKey
+          || keyboardEvent.isComposing || (keyboardEvent.target instanceof Element && keyboardEvent.target.closest(
+            'input, textarea, select, [contenteditable], [role="slider"], [role="tablist"], [role="listbox"], [role="menu"]'
+          ))) return;
+        keyboardEvent.preventDefault();
+        if (!keyboardEvent.repeat) serviceNavigate.current(keyboardEvent.key === 'ArrowLeft' ? -1 : 1);
+        return;
+      }
       if (keyboardEvent.key !== 'Escape') return;
       keyboardEvent.preventDefault();
       if (serviceCloseConfirmOpen) setServiceCloseConfirmOpen(false);
       else if (showRehearsalSummary) setShowRehearsalSummary(false);
-	  else {
-		setServiceSongPickerOpen(false);
-		setServiceCloseConfirmOpen(true);
-	  }
+      else if (serviceSongPickerOpen) setServiceSongPickerOpen(false);
+      else if (serviceKeyPickerOpen) setServiceKeyPickerOpen(false);
+      else if (serviceDisplaySettingsOpen) setServiceDisplaySettingsOpen(false);
+      else if (serviceArrangementOpen) setServiceArrangementOpen(false);
+      else if (serviceChartControlsVisible && !serviceChartEditing) setServiceChartControlsVisible(false);
+      else if (stageCommsOpen) setStageCommsOpen(false);
+      else setServiceCloseConfirmOpen(true);
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [serviceCloseConfirmOpen, serviceModeIndex, showRehearsalSummary]);
+  }, [serviceCloseConfirmOpen, serviceModeActive, showRehearsalSummary, serviceSongPickerOpen, serviceKeyPickerOpen,
+    serviceDisplaySettingsOpen, serviceArrangementOpen, serviceChartControlsVisible, serviceChartEditing, stageCommsOpen]);
 
   useEffect(() => {
     if (serviceModeIndex === null) return;
@@ -4328,6 +4362,8 @@ const openLyricsModal = (ss: SetlistSong) => {
   const heroIsPast = isEventCompleted(event);
   const heroScheduleEnded = hasEventScheduleEnded(event, lifecycleNow);
   const postEventFeedbackOpen = heroIsPast || heroScheduleEnded;
+  // A rehearsal can share Sunday's setlist, but it has its own event type.
+  const showAfterServiceMeeting = postEventFeedbackOpen && event.event_type === 'Sunday Service';
   const canManagePostEventObservations = isLeader || isProductionDirector;
   const canSendAssignmentReminders = isOrgAdmin || isAdmin || isPlatformOwner;
   const activePostEventObservationCount = postEventObservations.filter(observation => observation.status !== 'resolved').length;
@@ -4397,12 +4433,6 @@ const openLyricsModal = (ss: SetlistSong) => {
       songs={setlistSongs.map(ss => ({ id: ss.id, title: ss.songs?.title || 'Untitled song', introducing: introducing.has(ss.song_id), status: songReuse(ss.song_id) }))}
     />
   );
-  const eventDetailArtworkSongs = eventDetailSongs.slice(0, 4).map(ss => ({
-    title: ss.songs?.title,
-    artist: ss.songs?.artist,
-    youtube_url: ss.youtube_url || ss.songs?.youtube_url,
-    songs: ss.songs,
-  }));
   const primaryArtworkAmbientColor = eventArtworkAmbientColors[0] || null;
   const secondaryArtworkAmbientColor = eventArtworkAmbientColors[1] || primaryArtworkAmbientColor;
   const tertiaryArtworkAmbientColor = eventArtworkAmbientColors[2] || secondaryArtworkAmbientColor;
@@ -4414,10 +4444,10 @@ const openLyricsModal = (ss: SetlistSong) => {
   };
   const prepParams = new URLSearchParams(location.search);
   const meetingOpen = prepParams.get('prep') === '1';
-  const showEventDetails = showPastEventDetails || (meetingOpen && isApprovedSetlist);
+  const showEventDetails = !showAfterServiceMeeting || showPastEventDetails || (meetingOpen && isApprovedSetlist);
   const previousServiceId = prepParams.get('fromService');
   const setMeetingOpen = (expanded: boolean) => {
-    if (postEventFeedbackOpen) setShowPastEventDetails(true);
+    if (showAfterServiceMeeting) setShowPastEventDetails(true);
     if (expanded) prepParams.set('prep', '1');
     else prepParams.delete('prep');
     navigateWithinEvent({ pathname: location.pathname, search: prepParams.toString() }, { replace: true, preventScrollReset: true });
@@ -4533,8 +4563,10 @@ const openLyricsModal = (ss: SetlistSong) => {
     }
   };
   const serviceModeSong = serviceModeIndex === null ? null : serviceModeSongs[serviceModeIndex] || null;
+  const nextServiceSong = serviceModeIndex === null ? undefined : serviceModeSongs[serviceModeIndex + 1];
   const serviceModeBandKey = serviceModeSong?.performed_key || serviceModeSong?.songs?.song_key || '';
-  const serviceModeSongKey = serviceModeDisplayKey || serviceModeSong?.performed_key || serviceModeSong?.songs?.song_key || '';
+  const serviceModeSongKey = serviceModeDisplayKey || serviceModeBandKey;
+  const liveKeyLabel = canUseGuitarCapo && serviceModeBandKey ? `Band ${serviceModeBandKey}` : serviceModeSongKey;
 	const techPerformers = assignments
 	  .filter(assignment => {
 		const roleName = assignment.roles?.name.trim().toLowerCase() || '';
@@ -4565,7 +4597,6 @@ const openLyricsModal = (ss: SetlistSong) => {
 	    : linkedServiceEvent?.title || 'linked Sunday Service';
 	  const showServiceModeEntryPoints = canUseServiceModePilot;
   const serviceModeLabel = 'Live Mode';
-  const techOpenRequestCount = liveSession.messages.filter(isOpenLiveRequest).length;
   const serviceModeLoadingTitle = event.event_type === 'Rehearsals' ? 'Preparing rehearsal flow.' : 'Preparing your setlist.';
   const serviceModeLoadingSteps = [
     { label: 'Opening charts', detail: `${serviceModeSongs.length} ${serviceModeSongs.length === 1 ? 'song' : 'songs'}`, icon: FileText },
@@ -4584,15 +4615,13 @@ const openLyricsModal = (ss: SetlistSong) => {
         song: serviceModeSongs[serviceModeIndex + offset],
       }))
       .filter((panel): panel is { offset: -1 | 0 | 1; index: number; song: SetlistSong & { songs: Song } } => !!panel.song?.songs);
-  const enterServiceMode = (index: number, audience: 'stage' | 'tech') => {
+  const openServiceMode = (index = 0) => {
     if (!canUseServiceModePilot) return;
     if (serviceModeSongs.length === 0) return;
     if (event.event_type !== 'Rehearsals' && setlist?.status !== 'approved') return;
     const nextIndex = Math.min(Math.max(index, 0), serviceModeSongs.length - 1);
-	setStageCommsView(audience);
-	setStageCommsOpen(false);
-	setLiveModeAudiencePickerIndex(null);
-	serviceModeOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setStageCommsOpen(false);
+    serviceModeOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setServiceChartEditing(false);
     setServiceChartControlsVisible(false);
     setServiceArrangementOpen(false);
@@ -4607,13 +4636,6 @@ const openLyricsModal = (ss: SetlistSong) => {
     setServiceModeEntering(false);
     preloadSongNotes(profile?.org_id, user?.id, serviceModeSongs.map(song => song.song_id));
     setServiceModeIndex(nextIndex);
-  };
-  const openServiceMode = (index = 0) => {
-    if (!canUseServiceModePilot) return;
-    if (serviceModeSongs.length === 0) return;
-    if (event.event_type !== 'Rehearsals' && setlist?.status !== 'approved') return;
-    if (canPreviewLiveMode) setLiveModeAudiencePickerIndex(index);
-    else enterServiceMode(index, assignedLiveAudience);
   };
   const closeServiceMode = () => {
     serviceModeClosing.current = true;
@@ -4654,7 +4676,7 @@ const openLyricsModal = (ss: SetlistSong) => {
     setServiceCloseConfirmOpen(true);
   };
   const goToServiceSong = (direction: -1 | 1) => {
-    if (Date.now() < servicePinchBlockUntil.current || serviceChartEditing || serviceModeEntering || serviceRefreshInFlight.current || serviceModeIndex === null) return;
+    if (serviceChartEditing || serviceModeEntering || serviceRefreshInFlight.current || serviceModeIndex === null) return;
     if (serviceSwipeAnimating.current) { serviceQueuedDirection.current = direction; return; }
     const currentIndex = serviceModeIndex;
     const targetIndex = Math.min(serviceModeSongs.length - 1, Math.max(0, currentIndex + direction));
@@ -4665,14 +4687,19 @@ const openLyricsModal = (ss: SetlistSong) => {
       return;
     }
 
-    setServiceChartEditing(false);
+    setServiceArrangementOpen(false);
     setServiceAutoScrollEnabled(false);
     setServiceSongPickerOpen(false);
-    serviceSwipeAnimating.current = true;
     serviceTrackAnimation.current?.stop();
+    if (prefersReducedMotion) {
+      serviceTrackX.set(0);
+      setServiceModeIndex(targetIndex);
+      setServiceModeDisplayKey('');
+      return;
+    }
+    serviceSwipeAnimating.current = true;
     serviceTrackAnimation.current = animate(serviceTrackX, direction === 1 ? -serviceSwipeWidth : serviceSwipeWidth, {
       ...serviceSongPanelTransition,
-      ...(prefersReducedMotion ? { duration: 0, type: 'tween' as const } : {}),
       onComplete: () => {
         setServiceModeIndex(targetIndex);
         setServiceModeDisplayKey('');
@@ -4719,7 +4746,7 @@ const openLyricsModal = (ss: SetlistSong) => {
     }
   };
   const selectServiceSong = (index: number) => {
-    if (serviceSwipeAnimating.current || serviceRefreshInFlight.current || serviceModeEntering || serviceModeIndex === null) return;
+    if (serviceChartEditing || serviceSwipeAnimating.current || serviceRefreshInFlight.current || serviceModeEntering || serviceModeIndex === null) return;
     const targetIndex = Math.min(serviceModeSongs.length - 1, Math.max(0, index));
 
     setServiceSongPickerOpen(false);
@@ -4739,29 +4766,10 @@ const openLyricsModal = (ss: SetlistSong) => {
   const goToNextServiceSong = () => {
     goToServiceSong(1);
   };
-  const handleServiceDragStart = () => {
-    if (Date.now() < servicePinchBlockUntil.current || serviceSwipeAnimating.current || serviceChartEditing || serviceModeEntering) { serviceTrackX.set(0); return; }
+  const resetServiceDrag = () => {
     serviceTrackAnimation.current?.stop();
-  };
-  const handleServiceDragEnd = (_event: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
-    if (Date.now() < servicePinchBlockUntil.current || serviceSwipeAnimating.current || serviceChartEditing || serviceModeEntering) { serviceTrackX.set(0); return; }
-
-    const threshold = Math.min(Math.max(serviceSwipeWidth * 0.22, 72), 120);
-    const hasEnoughDistance = Math.abs(info.offset.x) >= threshold;
-    const hasEnoughVelocity = Math.abs(info.velocity.x) >= 520;
-
-    if ((hasEnoughDistance || hasEnoughVelocity) && info.offset.x < 0 && !isLastServiceSong) {
-      goToServiceSong(1);
-      return;
-    }
-
-    if ((hasEnoughDistance || hasEnoughVelocity) && info.offset.x > 0 && !isFirstServiceSong) {
-      goToServiceSong(-1);
-      return;
-    }
-
-    serviceTrackAnimation.current?.stop();
-    serviceTrackAnimation.current = animate(serviceTrackX, 0, serviceSongPanelTransition);
+    if (prefersReducedMotion) serviceTrackX.set(0);
+    else serviceTrackAnimation.current = animate(serviceTrackX, 0, serviceSongPanelTransition);
   };
 
   const heroEyebrow = heroIsPast
@@ -5251,7 +5259,7 @@ const openLyricsModal = (ss: SetlistSong) => {
           })()}
         </Modal>
         <EventUpdateViewTracker key={user?.id} eventId={event.id} rescheduledAt={event.rescheduled_at || null} />
-        {!assignmentDetailsBlocked && postEventFeedbackOpen && profile?.org_id && (
+        {!assignmentDetailsBlocked && showAfterServiceMeeting && profile?.org_id && (
           <AfterServiceMeeting
             key={activeDetailIdentity} orgId={profile.org_id} eventId={event.id} today={today}
             openCount={activePostEventObservationCount}
@@ -5265,7 +5273,7 @@ const openLyricsModal = (ss: SetlistSong) => {
             onOpen={next => navigateWithinEvent(`/events/${next}?prep=1&fromService=${event.id}`)}
           />
         )}
-        {!assignmentDetailsBlocked && postEventFeedbackOpen && (
+        {!assignmentDetailsBlocked && showAfterServiceMeeting && (
           <button
             type="button"
             onClick={() => {
@@ -5288,7 +5296,7 @@ const openLyricsModal = (ss: SetlistSong) => {
           </button>
         )}
 
-        {!assignmentDetailsBlocked && (!postEventFeedbackOpen || showEventDetails) && (
+        {!assignmentDetailsBlocked && showEventDetails && (
           <div id="past-event-details" className="contents">
         {pendingAssignmentPanel}
 
@@ -5882,14 +5890,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                 </div>
                 <div className="flex w-full items-center gap-2 sm:w-auto sm:shrink-0">
                   {showServiceModeEntryPoints && canShowLinkedRehearsalModeButton && linkedReferenceSongs.length > 0 && (
-                    <button aria-haspopup="dialog"
-                      onClick={() => openServiceMode(0)}
-                      className="group relative inline-flex h-11 flex-1 items-center justify-center gap-2 overflow-hidden rounded-full bg-emerald-500/15 px-4 text-sm font-bold text-emerald-200 ring-1 ring-emerald-400/20 transition hover:bg-emerald-500/20 active:scale-[0.98] sm:h-9 sm:flex-none sm:px-3 sm:text-xs"
-                      title={`Open ${serviceModeLabel}`}
-                    >
-                      <FileText className="relative h-4 w-4 transition group-hover:scale-110" />
-                      <span className="relative whitespace-nowrap">{serviceModeLabel}</span>
-                    </button>
+                    <LiveModeEntry onOpen={() => openServiceMode(0)} className="flex-1 sm:flex-none" />
                   )}
                   <button
                     onClick={() => navigate(`/events/${event.linked_event_id}`)}
@@ -6089,17 +6090,9 @@ const openLyricsModal = (ss: SetlistSong) => {
                       </button>
                     )}
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     {showServiceModeEntryPoints && canShowPrimaryModeButton && setlistSongs.length > 0 && (
-                      <button aria-haspopup="dialog"
-                        onClick={() => openServiceMode(0)}
-                        className="relative inline-flex flex-1 items-center justify-center gap-2 overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-500 via-green-500 to-emerald-700 px-4 py-3 text-sm font-black text-white shadow-xl shadow-emerald-600/25 transition active:scale-[0.98]"
-                        title={`Open ${serviceModeLabel}`}
-                      >
-                        <span className="absolute inset-0 bg-[linear-gradient(110deg,transparent,rgba(255,255,255,0.28),transparent)] animate-[shimmer_2.4s_infinite]" />
-                        <FileText className="relative h-4 w-4" />
-                        <span className="relative">{serviceModeLabel}</span>
-                      </button>
+                      <LiveModeEntry onOpen={() => openServiceMode(0)} className="basis-full" />
                     )}
                     {canManageSetlist && showSetlistEditControls && (
                       <select
@@ -6142,15 +6135,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     {showServiceModeEntryPoints && canShowPrimaryModeButton && setlistSongs.length > 0 && (
-                      <button aria-haspopup="dialog"
-                        onClick={() => openServiceMode(0)}
-                        className="group relative inline-flex items-center gap-2 overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-500 via-green-500 to-emerald-700 px-5 py-3 text-sm font-black text-white shadow-xl shadow-emerald-600/25 transition hover:-translate-y-0.5 hover:shadow-2xl hover:shadow-emerald-600/30"
-                        title={`Open ${serviceModeLabel}`}
-                      >
-                        <span className="absolute inset-0 bg-[linear-gradient(110deg,transparent,rgba(255,255,255,0.3),transparent)] animate-[shimmer_2.4s_infinite]" />
-                        <FileText className="relative h-4 w-4 transition group-hover:scale-110" />
-                        <span className="relative">{serviceModeLabel}</span>
-                      </button>
+                      <LiveModeEntry onOpen={() => openServiceMode(0)} />
                     )}
                     {isApprovedSetlist && canEditApprovedSetlist && (
                       <button aria-haspopup="dialog"
@@ -6824,7 +6809,7 @@ const openLyricsModal = (ss: SetlistSong) => {
           </div>
         )}
 
-        {!assignmentDetailsBlocked && (!postEventFeedbackOpen || showEventDetails) && activeEventTab === 'team' && (
+        {!assignmentDetailsBlocked && showEventDetails && activeEventTab === 'team' && (
         <div id="event-panel-team" role="tabpanel" aria-labelledby="event-tab-team" className="pt-4">
           <div>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -8066,61 +8051,18 @@ const openLyricsModal = (ss: SetlistSong) => {
           )}
         </Modal>
 
-        <Modal
-          open={liveModeAudiencePickerIndex !== null}
-          onClose={() => setLiveModeAudiencePickerIndex(null)}
-          title="Enter Live Mode"
-          size="sm"
-          mobileView="dialog"
-          instantOpen
-        >
-          <div className="space-y-4">
-            <div>
-              <p className="text-sm font-bold text-gray-900 dark:text-white">Choose your workspace</p>
-              <p className="mt-1 text-xs leading-relaxed text-gray-500 dark:text-white/45">Cues are sent to this event. Admins can choose either view; confirmed team members enter their assigned workspace.</p>
-            </div>
-            <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-              <button
-                type="button"
-                onClick={() => enterServiceMode(liveModeAudiencePickerIndex ?? 0, 'stage')}
-                className="group min-w-0 rounded-3xl border border-emerald-200 bg-emerald-50 p-3 text-left transition hover:border-emerald-400 hover:bg-emerald-100 active:scale-[0.98] sm:p-4 dark:border-emerald-400/20 dark:bg-emerald-400/[0.08] dark:hover:bg-emerald-400/[0.13]"
-              >
-                <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-500 text-white shadow-lg shadow-emerald-500/20"><Music className="h-5 w-5" /></span>
-                <span className="mt-3 block text-sm font-black text-emerald-950 dark:text-emerald-100">Stage</span>
-                <span className="mt-1 block text-xs font-semibold leading-relaxed text-emerald-800/65 dark:text-emerald-200/55">Chord charts, setlist navigation, and outgoing sound requests.</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => enterServiceMode(liveModeAudiencePickerIndex ?? 0, 'tech')}
-                className="group min-w-0 rounded-3xl border border-violet-200 bg-violet-50 p-3 text-left transition hover:border-violet-400 hover:bg-violet-100 active:scale-[0.98] sm:p-4 dark:border-violet-400/20 dark:bg-violet-400/[0.08] dark:hover:bg-violet-400/[0.13]"
-              >
-                <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-violet-500 text-white shadow-lg shadow-violet-500/20"><Settings2 className="h-5 w-5" /></span>
-                <span className="mt-3 block text-sm font-black text-violet-950 dark:text-violet-100">Tech</span>
-                <span className="mt-1 block text-xs font-semibold leading-relaxed text-violet-800/65 dark:text-violet-200/55">Incoming communications, stage status, and targeted instructions.</span>
-              </button>
-            </div>
-          </div>
-        </Modal>
-
         {typeof document !== 'undefined' && canUseServiceModePilot && serviceModeSong?.songs && createPortal(
               <motion.div
 				ref={serviceModeOverlayRef}
                 key="service-mode-overlay"
-                onKeyDown={event => {
-                  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat) return;
-                  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-                  if (stageCommsView !== 'stage' || serviceChartEditing || serviceSongPickerOpen || serviceCloseConfirmOpen || stageCommsOpen) return;
-                  if ((event.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"], [role="slider"], [role="listbox"], [role="menu"]')) return;
-                  event.preventDefault();
-                  goToServiceSong(event.key === 'ArrowLeft' ? -1 : 1);
-                }}
+                tabIndex={-1}
 				role="dialog"
 				aria-modal="true"
 				aria-label={serviceModeLabel}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 transition={{ duration: 0.12, ease: 'easeOut' }}
-                className="service-mode-overlay fixed inset-0 isolate z-[2147483000] flex w-screen flex-col overflow-visible bg-white text-gray-950 dark:bg-[#0c0f0d] dark:text-white"
+                className="service-mode-overlay outline-none fixed inset-0 isolate z-[2147483000] flex w-screen flex-col overflow-visible bg-white text-gray-950 dark:bg-[#0c0f0d] dark:text-white"
                 style={{
                   top: 'var(--service-mode-viewport-offset-top, 0px)',
                   bottom: 'auto',
@@ -8279,57 +8221,51 @@ const openLyricsModal = (ss: SetlistSong) => {
                         className="service-mode-topbar relative z-[80] flex shrink-0 items-center gap-1 sm:gap-2 border-b border-black/[0.06] bg-white px-2 sm:px-4 pb-3 pt-3 shadow-sm dark:border-white/[0.08] dark:bg-[#0c0f0d]"
                         style={{ paddingTop: 'max(env(safe-area-inset-top), 12px)' }}
                       >
-						<button aria-haspopup="dialog" ref={serviceModeCloseButtonRef} type="button" onClick={requestCloseServiceMode} aria-label={`Close ${serviceModeLabel}`} className="rounded-full p-2 text-gray-500 hover:bg-black/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:text-white/55 dark:hover:bg-white/[0.08]">
+						<button aria-haspopup="dialog" type="button" onClick={requestCloseServiceMode} aria-label={`Close ${serviceModeLabel}`} className="rounded-full p-2 text-gray-500 hover:bg-black/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:text-white/55 dark:hover:bg-white/[0.08]">
                           <X className="h-5 w-5" />
                         </button>
-                        <div className="relative min-w-0 flex-1">
+                        <div ref={serviceSongPickerRef} className="relative min-w-0 flex-1">
                           <button
                             type="button"
-                            onClick={() => {
-                              if (stageCommsView === 'stage') setServiceSongPickerOpen(value => !value);
-                            }}
-                            aria-expanded={stageCommsView === 'stage' ? serviceSongPickerOpen : undefined}
-                            className={`group flex w-full min-w-0 items-center gap-1 sm:gap-2 rounded-2xl px-0 sm:px-2 py-1 text-left transition ${stageCommsView === 'stage' ? 'hover:bg-emerald-50/70 active:scale-[0.99] dark:hover:bg-emerald-500/10' : 'cursor-default'}`}
+                            onClick={() => setServiceSongPickerOpen(value => !value)}
+                            disabled={serviceChartEditing || serviceRefreshing}
+                            aria-label={`Choose song, current song: ${serviceModeSong.songs.title}`}
+                            aria-expanded={serviceSongPickerOpen}
+                            className="group flex w-full min-w-0 items-center gap-1 sm:gap-2 rounded-2xl px-0 sm:px-2 py-1 text-left transition hover:bg-emerald-50/70 active:scale-[0.99] dark:hover:bg-emerald-500/10"
                           >
                             <span className="min-w-0 flex-1">
 							  <span className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.2em] text-emerald-700 dark:text-emerald-300">
-								{stageCommsView === 'tech' ? 'Tech Team · Live Mode' : serviceModeLabel}
+                                  <span className="hidden sm:inline">{serviceModeLabel}</span>
+                                  <span className="rounded-md bg-amber-100 px-1.5 text-xs normal-case tracking-normal text-amber-900 dark:bg-amber-400/15 dark:text-amber-200 sm:hidden">{liveKeyLabel || serviceModeLabel}</span>
+                                  <ChevronDown className="h-3.5 w-3.5 sm:hidden" />
 								<span className={`inline-flex items-center gap-1 tracking-normal ${!offlineMode && liveSession.connection === 'Live' ? 'text-emerald-600 dark:text-emerald-300' : 'text-red-600 dark:text-red-300'}`} title={offlineMode ? 'Offline' : liveSession.connection}>
 								  {!offlineMode && liveSession.connection === 'Live' ? <Wifi className="h-3 w-3" aria-hidden="true" /> : <WifiOff className="h-3 w-3" aria-hidden="true" />}
 								  <span className="hidden sm:inline text-[9px] normal-case tracking-normal">{offlineMode ? 'Offline' : liveSession.connection}</span>
 								</span>
 							  </span>
                               <span className="flex min-w-0 items-center gap-1.5">
-                                {stageCommsView === 'tech' ? (
-                                  <span className="min-w-0 truncate text-sm font-bold text-gray-900 dark:text-white">Stage communications</span>
-                                ) : <>
                                 {serviceModeSongKey && (
-                                  <span className="inline-flex h-5 min-w-8 shrink-0 items-center justify-center rounded-full border border-amber-300 bg-amber-100 px-2 text-[10px] font-black uppercase tracking-[0.08em] text-amber-800 shadow-sm shadow-amber-500/10 dark:border-amber-400/35 dark:bg-amber-400/15 dark:text-amber-200">
-                                    {canUseGuitarCapo && serviceModeBandKey ? `Band ${serviceModeBandKey}` : serviceModeSongKey}
+                                  <span className="hidden sm:inline-flex h-5 min-w-8 shrink-0 items-center justify-center rounded-full border border-amber-300 bg-amber-100 px-2 text-[10px] font-black tracking-[0.08em] text-amber-800 shadow-sm shadow-amber-500/10 dark:border-amber-400/35 dark:bg-amber-400/15 dark:text-amber-200">
+                                    {liveKeyLabel}
                                   </span>
                                 )}
-                                <span className="min-w-0 truncate text-sm font-bold text-gray-900 dark:text-white">
+                                <span className="min-w-0 text-sm font-bold leading-tight text-gray-900 dark:text-white max-sm:line-clamp-2 sm:truncate">
                                   {serviceModeSong.songs.title}
                                 </span>
-                                </>}
                               </span>
                             </span>
-                            {stageCommsView === 'tech' ? (
-                              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-300/40 bg-amber-400/15 px-2.5 py-1 text-[9px] font-black uppercase tracking-wide text-amber-700 dark:text-amber-200">
-                                <span className="h-1.5 w-1.5 rounded-full bg-amber-400" /> {techOpenRequestCount} open
-                              </span>
-                            ) : <span className="hidden sm:flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 shadow-sm transition group-hover:border-emerald-300 group-hover:bg-emerald-100 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300">
+                            <span className="hidden sm:flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 shadow-sm transition group-hover:border-emerald-300 group-hover:bg-emerald-100 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300">
                               <motion.span
                                 animate={{ rotate: serviceSongPickerOpen ? 180 : 0 }}
                                 transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                               >
                                 <ChevronDown className="h-3.5 w-3.5" />
                               </motion.span>
-                            </span>}
+                            </span>
                           </button>
 
                           <AnimatePresence initial={false}>
-                            {stageCommsView === 'stage' && serviceSongPickerOpen && (
+                            {serviceSongPickerOpen && (
                               <motion.div
                                 className="absolute -left-3 top-[calc(100%+0.5rem)] z-[90] overflow-hidden rounded-3xl border border-black/[0.06] bg-white/95 p-2 shadow-2xl shadow-black/10 backdrop-blur-2xl dark:border-white/[0.08] dark:bg-[#141815]/95"
                                 style={{ width: 'min(18rem, calc(100vw - 5rem))' }}
@@ -8339,14 +8275,19 @@ const openLyricsModal = (ss: SetlistSong) => {
                                 transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                               >
                                 <div className="max-h-[min(70vh,24rem)] space-y-1 overflow-y-auto overscroll-contain pr-0.5">
+                                  {!offlineMode && <button type="button" onClick={() => { setServiceSongPickerOpen(false); void refreshServiceCharts(); }}
+                                    className="flex min-h-11 w-full items-center gap-2 px-3 text-xs font-bold text-emerald-700 dark:text-emerald-300 sm:hidden">
+                                    <RefreshCw className="h-4 w-4" /> Refresh charts and notes
+                                  </button>}
                                   {serviceModeSongs.map((song, index) => {
                                     const selected = index === serviceModeIndex;
                                     const songTitle = song.songs?.title || 'Untitled song';
                                     const chartKey = song.performed_key || song.songs?.song_key || '';
                                     return (
                                       <button
-                                        key={song.song_id}
+                                        key={song.id}
                                         type="button"
+                                        aria-current={selected ? 'true' : undefined}
                                         onClick={() => selectServiceSong(index)}
                                         className={`flex w-full items-start gap-2.5 rounded-2xl px-2.5 py-2 text-left transition active:scale-[0.99] ${
                                           selected
@@ -8377,11 +8318,9 @@ const openLyricsModal = (ss: SetlistSong) => {
                             )}
                           </AnimatePresence>
                         </div>
-                        {stageCommsView === 'tech' && (isOrgAdmin || isAdmin || isPlatformOwner) && <button aria-haspopup="dialog" type="button" onClick={() => setTechMessageSettingsOpen(true)} aria-label="Customize Tech Mode messages" title="Customize quick messages" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-black/[0.06] bg-white/90 text-gray-600 shadow-sm transition hover:border-emerald-300 hover:text-emerald-700 dark:border-white/[0.08] dark:bg-white/[0.06] dark:text-white/70 dark:hover:border-emerald-500/30 dark:hover:bg-emerald-500/10 dark:hover:text-emerald-300"><Settings2 className="h-4.5 w-4.5" /></button>}
-                        {stageCommsView === 'stage' && <>
-                        {stageCommsView === 'stage' && <button type="button" onClick={() => serviceColumnControl?.toggle()} aria-label="Single-column chart" aria-pressed={serviceColumnControl?.mode === 'single'} title="Toggle automatic or single-column chart" className="hidden h-11 shrink-0 items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 text-xs font-bold text-emerald-700 dark:text-emerald-200 md:inline-flex">
+                        <button type="button" onClick={() => serviceColumnControl?.toggle()} aria-label="Single-column chart" aria-pressed={serviceColumnControl?.mode === 'single'} title="Toggle automatic or single-column chart" className="hidden h-11 shrink-0 items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 text-xs font-bold text-emerald-700 dark:text-emerald-200 md:inline-flex">
                           {serviceColumnControl?.mode === 'single' ? '1 column' : 'Auto columns'}
-                        </button>}
+                        </button>
                         <button
                           onClick={() => {
                             setServiceArrangementOpen(value => !value);
@@ -8405,7 +8344,7 @@ const openLyricsModal = (ss: SetlistSong) => {
                           disabled={offlineMode || serviceRefreshing || serviceChartEditing || serviceModeEntering}
                           aria-label={serviceRefreshing ? 'Refreshing charts and notes' : 'Refresh charts and notes'}
                           title="Refresh charts and notes for the whole setlist"
-                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-black/[0.06] bg-white/90 text-gray-600 shadow-sm transition hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-45 dark:border-white/[0.08] dark:bg-white/[0.06] dark:text-white/70"
+                          className="hidden sm:flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-black/[0.06] bg-white/90 text-gray-600 shadow-sm transition hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-45 dark:border-white/[0.08] dark:bg-white/[0.06] dark:text-white/70"
                         >
                           <RefreshCw className={`h-4.5 w-4.5 ${serviceRefreshing ? 'animate-spin motion-reduce:animate-none' : ''}`} />
                         </button>
@@ -8458,128 +8397,99 @@ const openLyricsModal = (ss: SetlistSong) => {
                           title="Stage communications"
                         >
                           <MessageCircle className="h-4.5 w-4.5" />
-                          {liveSession.messages.some(m => (m.kind === 'tech_instruction' && m.recipient_id === user?.id && m.status !== 'seen') || (isOpenLiveRequest(m) && m.sender_id === user?.id)) && (
+                          {liveSession.messages.some(m => commsAudience === 'tech' ? isOpenLiveRequest(m) : (m.kind === 'tech_instruction' && m.recipient_id === user?.id && m.status !== 'seen') || (isOpenLiveRequest(m) && m.sender_id === user?.id)) && (
                             <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-[#0c0f0d]" />
                           )}
                         </button>
-                        </>}
                       </div>
 
-                      <AnimatePresence>{techMessageSettingsOpen && <GlassMotionPanel role="dialog" aria-label="Tech message settings" className="absolute inset-0 z-[100] overflow-y-auto bg-white p-5 dark:bg-[#0c0f0d]"><button type="button" className="mb-4 min-h-11 rounded-xl border px-4" onClick={()=>setTechMessageSettingsOpen(false)}>Back to Live Mode</button>{profile?.org_id && <TechModeMessageSettings orgId={profile.org_id} compact />}</GlassMotionPanel>}</AnimatePresence>
-                      {(stageCommsView === 'tech' || stageCommsOpen) && <div className={stageCommsView === 'tech' ? 'min-h-0 flex-1 overflow-y-auto' : 'max-h-[55dvh] shrink-0 overflow-y-auto'}>
-                        <LiveModeComms session={liveSession} audience={stageCommsView} userId={user?.id || ''} performers={techPerformers} role={myAssignment?.roles?.name || 'Stage'} requests={stageRequestMessages} instructions={techModeMessages} eventTitle={event.title} />
+                      {stageCommsOpen && <div className="max-h-[55dvh] shrink-0 overflow-y-auto">
+                        <LiveModeComms session={liveSession} audience={commsAudience} userId={user?.id || ''} performers={techPerformers} role={myAssignment?.roles?.name || 'Stage'} requests={stageRequestMessages} instructions={techModeMessages} eventTitle={event.title} />
                       </div>}
                       <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
                         transition={{ duration: 0.12, ease: 'easeOut' }}
-                        className={`service-mode-chart-frame relative z-10 flex min-h-0 flex-1 flex-col overflow-visible bg-white dark:bg-[#0c0f0d] ${stageCommsView === 'tech' ? 'hidden' : ''}`}
-                        aria-hidden={stageCommsView === 'tech'}
-                        {...(stageCommsView === 'tech' ? { inert: '' } : {})}
+                        className="service-mode-chart-frame relative z-10 flex min-h-0 flex-1 flex-col overflow-visible bg-white dark:bg-[#0c0f0d]"
                       >
-                        {chartUpdates.available && <div role="status" className="absolute bottom-24 right-3 z-30 sm:bottom-4 sm:right-4">
+                        {chartUpdates.available && <div role="status" className="absolute bottom-20 right-3 z-30 sm:right-4">
                           <button type="button" onClick={() => void refreshServiceCharts()} disabled={serviceRefreshing || serviceChartEditing} className="inline-flex min-h-11 items-center gap-2 rounded-full border border-emerald-300/40 bg-emerald-700 px-4 py-2 text-xs font-bold text-white shadow-lg disabled:opacity-60">
                             <RefreshCw className={`h-4 w-4 ${serviceRefreshing ? 'animate-spin motion-reduce:animate-none' : ''}`} />
                             {serviceRefreshing ? 'Refreshing…' : 'New updates available'}
                           </button>
                         </div>}
-                        <div ref={setServiceToolbarTarget} className="service-mode-chart-toolbar relative z-20 shrink-0" />
-                        <div ref={serviceSongStageRef} className="service-mode-song-stage !relative flex-1"
-                          onTouchStartCapture={event => {
-                            if (event.touches.length >= 2) {
-                              servicePinchBlockUntil.current = Infinity;
-                              serviceTrackAnimation.current?.stop();
-                              serviceTrackX.set(0);
-                            }
-                          }}
-                          onTouchEndCapture={event => {
-                            if (servicePinchBlockUntil.current === Infinity && event.touches.length === 0) servicePinchBlockUntil.current = Date.now() + 400;
-                          }}
-                          onTouchCancelCapture={() => { servicePinchBlockUntil.current = Date.now() + 400; serviceTrackX.set(0); }}>
-
-                          <motion.div
-                            className="service-mode-song-track"
-                            style={{ x: serviceTrackX }}
-                            drag={!serviceChartEditing && !serviceModeEntering && !serviceRefreshing && serviceModeSongs.length > 1 ? 'x' : false}
-                            dragConstraints={{
-                              left: isLastServiceSong ? 0 : -serviceSwipeWidth,
-                              right: isFirstServiceSong ? 0 : serviceSwipeWidth,
-                            }}
-                            dragDirectionLock
-                            dragElastic={0.08}
-                            dragMomentum={false}
-                            onDrag={() => { if (Date.now() < servicePinchBlockUntil.current) serviceTrackX.set(0); }}
-                            onDragStart={handleServiceDragStart}
-                            onDragEnd={handleServiceDragEnd}
-                          >
-                            {serviceSongPanels.map(({ offset, index, song }) => (
-                              <div
-                                key={`${song.song_id}-${index}`}
+                        <div ref={setServiceToolbarTarget} className="service-mode-chart-toolbar relative z-20 max-h-[55dvh] overflow-y-auto overscroll-contain" />
+                        <LiveSongTrack
+                          stageRef={serviceSongStageRef}
+                          navigation={!serviceChartEditing && (
+                            <ChartNavigation
+                              currentLabel={`${(serviceModeIndex ?? 0) + 1} of ${serviceModeSongs.length}`}
+                              currentTitle={serviceModeSong.songs.title}
+                              nextSongTitle={nextServiceSong?.songs?.title}
+                              nextKey={nextServiceSong?.performed_key || nextServiceSong?.songs?.song_key}
+                              disabled={serviceModeEntering || serviceRefreshing}
+                              canGoPrevious={!isFirstServiceSong}
+                              canGoNext={!isLastServiceSong}
+                              onPrevious={goToPreviousServiceSong}
+                              onNext={goToNextServiceSong}
+                            />
+                          )}
+                          x={serviceTrackX}
+                          disabled={serviceChartEditing || serviceModeEntering || serviceRefreshing || serviceModeSongs.length < 2 || serviceSongPickerOpen || serviceCloseConfirmOpen || showRehearsalSummary}
+                          first={isFirstServiceSong}
+                          last={isLastServiceSong}
+                          busy={() => serviceSwipeAnimating.current || serviceRefreshInFlight.current}
+                          onStart={() => serviceTrackAnimation.current?.stop()}
+                          onReset={resetServiceDrag}
+                          onTurn={goToServiceSong}
+                        >
+                          {serviceSongPanels.map(({ offset, index, song }) => (
+                            <div
+                              key={`${song.song_id}-${index}`}
 								aria-hidden={offset !== 0}
-                                {...(offset !== 0 ? { inert: '' } : {})}
-                                className={`service-mode-song-panel ${offset === 0 ? '' : 'pointer-events-none'}`}
-                                style={{ transform: `translate3d(${offset * 100}%, 0, 0)` }}
-                              >
-                                <SongChartViewer
-                                  active={offset === 0 && stageCommsView === 'stage'}
-                                  automaticNoteRefresh={false}
-                                  songId={offlineMode ? undefined : song.song_id}
-                                  preferenceScopeId="live-mode"
-                                  draftStorageId={`setlist-song:${song.id}`}
-                                  sectionOrder={song.arrangement_section_order}
-                                  title={song.songs.title}
-                                  artist={song.songs.artist}
-                                  songKey={song.songs.song_key}
-                                  performedKey={song.performed_key}
-                                  capoEnabled={canUseGuitarCapo}
-                                  capoSongId={song.song_id}
-                                  chordproText={getSetlistSongChartText(song)}
+                              {...(offset !== 0 ? { inert: '' } : {})}
+                              className={`service-mode-song-panel ${offset === 0 ? '' : 'pointer-events-none'}`}
+                              style={{ transform: `translate3d(${offset * 100}%, 0, 0)` }}
+                            >
+                              <SongChartViewer
+                                active={offset === 0}
+                                automaticNoteRefresh={false}
+                                songId={offlineMode ? undefined : song.song_id}
+                                preferenceScopeId="live-mode"
+                                draftStorageId={`setlist-song:${song.id}`}
+                                sectionOrder={song.arrangement_section_order}
+                                title={song.songs.title}
+                                artist={song.songs.artist}
+                                songKey={song.songs.song_key}
+                                performedKey={song.performed_key}
+                                capoEnabled={canUseGuitarCapo}
+                                capoSongId={song.song_id}
+                                chordproText={getSetlistSongChartText(song)}
 								  editable={offset === 0 && !serviceRefreshing && (canEditSetlistSongDetails || isOrgAdmin || isAdmin || isPlatformOwner)}
-                                  fullBleed
-                                  saving={offset === 0 ? chartSaving : false}
-                                  hideTitleHeader
-                                  controlsVisible={offset === 0 ? serviceChartControlsVisible : false}
-                                  toolbarTarget={offset === 0 ? serviceToolbarTarget : null}
-                                  settingsOpen={serviceDisplaySettingsOpen}
-                                  onSettingsOpenChange={offset === 0 ? setServiceDisplaySettingsOpen : undefined}
-                                  keyPickerOpen={serviceKeyPickerOpen}
-                                  onKeyPickerOpenChange={offset === 0 ? setServiceKeyPickerOpen : undefined}
-                                  arrangementOpen={offset === 0 ? serviceArrangementOpen : false}
-                                  onArrangementOpenChange={offset === 0 ? setServiceArrangementOpen : undefined}
-                                  autoScrollEnabled={offset === 0 ? serviceAutoScrollEnabled : false}
-                                  onAutoScrollEnabledChange={offset === 0 ? setServiceAutoScrollEnabled : undefined}
-                                  onEditingChange={offset === 0 ? setServiceChartEditing : undefined}
-                                  onColumnControlsReady={offset === 0 ? setServiceColumnControl : undefined}
-                                  onDisplayKeyChange={offset === 0 ? setServiceModeDisplayKey : undefined}
-                                  onSave={offset === 0 ? (text, assignedSongKey) => handleSaveChart(song.song_id, text, assignedSongKey) : undefined}
-                                  onSaveTeamKey={offset === 0 && (canEditSetlistSongDetails || isOrgAdmin || isAdmin || isPlatformOwner) ? key => saveServiceTeamKey(song.id, key) : undefined}
-                                  onSaveSectionOrder={offset === 0 ? (order) => handleSaveSetlistSongSectionOrder(song.id, order) : undefined}
-                                  externalDesktopNavigation
-                                  footerNavigation={offset === 0 ? {
-                                    currentLabel: `${index + 1} of ${serviceModeSongs.length}`,
-                                    nextSongTitle: serviceModeSongs[index + 1]?.songs?.title,
-                                    canGoPrevious: index > 0,
-                                    canGoNext: index < serviceModeSongs.length - 1,
-                                    onPrevious: goToPreviousServiceSong,
-                                    onNext: goToNextServiceSong,
-                                  } : undefined}
-                                />
-                              </div>
-                            ))}
-                          </motion.div>
-                        </div>
-                        <div className="hidden shrink-0 border-t border-black/[0.06] bg-white px-4 py-2 dark:border-white/[0.08] dark:bg-[#111412] md:block" style={{ paddingBottom: 'max(8px, env(safe-area-inset-bottom))' }}>
-                          <ChartNavigation
-                            currentLabel={`${(serviceModeIndex ?? 0) + 1} of ${serviceModeSongs.length}`}
-                            nextSongTitle={serviceModeSongs[(serviceModeIndex ?? 0) + 1]?.songs?.title}
-                            disabled={serviceChartEditing || serviceModeEntering}
-                            canGoPrevious={!isFirstServiceSong}
-                            canGoNext={!isLastServiceSong}
-                            onPrevious={goToPreviousServiceSong}
-                            onNext={goToNextServiceSong}
-                          />
-                        </div>
+                                fullBleed
+                                saving={offset === 0 ? chartSaving : false}
+                                hideTitleHeader
+                                controlsVisible={offset === 0 ? serviceChartControlsVisible : false}
+                                toolbarTarget={offset === 0 ? serviceToolbarTarget : null}
+                                settingsOpen={serviceDisplaySettingsOpen}
+                                onSettingsOpenChange={offset === 0 ? setServiceDisplaySettingsOpen : undefined}
+                                keyPickerOpen={serviceKeyPickerOpen}
+                                onKeyPickerOpenChange={offset === 0 ? setServiceKeyPickerOpen : undefined}
+                                arrangementOpen={offset === 0 ? serviceArrangementOpen : false}
+                                onArrangementOpenChange={offset === 0 ? setServiceArrangementOpen : undefined}
+                                autoScrollEnabled={offset === 0 ? serviceAutoScrollEnabled : false}
+                                onAutoScrollEnabledChange={offset === 0 ? setServiceAutoScrollEnabled : undefined}
+                                onEditingChange={offset === 0 ? setServiceChartEditing : undefined}
+                                onColumnControlsReady={offset === 0 ? setServiceColumnControl : undefined}
+                                onDisplayKeyChange={offset === 0 ? setServiceModeDisplayKey : undefined}
+                                onSave={offset === 0 ? (text, assignedSongKey) => handleSaveChart(song.song_id, text, assignedSongKey) : undefined}
+                                onSaveTeamKey={offset === 0 && (canEditSetlistSongDetails || isOrgAdmin || isAdmin || isPlatformOwner) ? key => saveServiceTeamKey(song.id, key) : undefined}
+                                onSaveSectionOrder={offset === 0 ? (order) => handleSaveSetlistSongSectionOrder(song.id, order) : undefined}
+                              />
+                            </div>
+                          ))}
+                        </LiveSongTrack>
                       </motion.div>
                     </motion.div>
                   )}

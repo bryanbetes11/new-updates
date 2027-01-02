@@ -1,6 +1,6 @@
 {
-  "version": "0.13.14",
-  "notes": "Click a song to preview its full lyrics. Press Delete on a local playlist item to remove it. Stage layouts are now in Stage Controls. The toolbar is simpler, and saved macros are inactive.",
+  "version": "0.13.15",
+  "notes": "Presenter now checks for updates at startup, every five minutes, when you return to the app and when you reconnect. The toolbar shows available updates. You choose when to install.",
   "size": 9062400,
-  "signature": "YGh4bzyx2aSWxJMmPDBMZrwkdQYj/LcRiyg3N1pnJ5goOvOtksYtBX6JI5poMQbrlbWOxpZcGmdKZ26T7KJMCw=="
+  "signature": "dXjuFz9zv/zGQQqm4iHtTYLpAUQzD3KZgQY1MvT0B2jYxKhwIyQl6Lc356juO/fRYswQb5RBlTp4zgJTNfjqAQ=="
 }

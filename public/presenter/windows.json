@@ -1,6 +1,6 @@
 {
-  "version": "0.13.6",
-  "notes": "Design stage layouts, play music and show karaoke videos on stage only. Resize slide text boxes. Clear, Black and Logo now follow Media transitions. Choose Fit or Fill for logos.",
-  "size": 9043456,
-  "signature": "We/n9sIyTIaiqWHF2X0AZyquEFlPlTnUnoAVGwau2r3o6TB0ykYzQUYU2eppI44rhpJJMGGsWv8pSNd03f/JBw=="
+  "version": "0.13.7",
+  "notes": "Drag media onto a slide or song section. Only the starting slide shows the thumbnail, and playback continues until the next change. Includes lighter video previews, mute controls, direct song editing, new timers and saved screen settings.",
+  "size": 9051648,
+  "signature": "iZrigaM4foEg7yp3I5wnFCiwoKWa2VW4QTkmOEZFXL/8UGBw5xZXFdzmh0Rcb5nR09ddlQ4n6sHlBbuPWajbDA=="
 }

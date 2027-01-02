@@ -1,6 +1,6 @@
 {
-  "version": "0.13.4",
-  "notes": "Choose swatches, recent colors or a custom shade. Center selected paragraphs and snap boxes to guides. Only Word imports split slides. Manual edits fit on one slide.",
-  "size": 9031680,
-  "signature": "CSz/pU0E7xzdFBOZHoW8ICjBUHTSUpBrXXSgNUhvLkL0QdedDME+x1z4B30xDarTdMtv3WIUjx5SmjJiDuJOCg=="
+  "version": "0.13.5",
+  "notes": "Adjust slide and media transitions separately. Resize thumbnails, switch to text cards and see the selected song more clearly. Start Output stays neutral while off. Sections stay above the slides. Simplified preview pane and right-click menus.",
+  "size": 9033216,
+  "signature": "ECLYkBPiniFt6dW2kwqVO/zIsP5ssg489gVAUPRsrfL+EyKSuNUKk4PErid9PBA+sAvuaZarrAM4+wMLEpToBA=="
 }

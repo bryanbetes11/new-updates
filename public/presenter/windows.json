@@ -1,6 +1,6 @@
 {
-  "version": "0.13.9",
-  "notes": "Stay signed in across updates and restarts with Windows Credential Manager. On shared Windows accounts, turn off Keep me signed in. New releases automatically advance beyond the previous version.",
-  "size": 9062400,
-  "signature": "jYUZzzgYErIGFbxzuNf+2vCCr0Dg3qEOBEpRnwKR/7TkX6ntlAcKXPY+tdEAPzfs9JuQ1VRUPiIZ3FYKxFUTCA=="
+  "version": "0.13.12",
+  "notes": "Find setlists by date, service and leader. Drag the divider under Setlists or Songs to resize, or double-click to reset. Present and Team open without a setlist prompt. Sign in or continue offline.",
+  "size": 9062912,
+  "signature": "2QHcpo2zlSmBoX/fGGkk5bd/34GT8eL1R+Y7ZySX1N5ekVrN3lv7iv/u9ldAk/amgO4PvwrbaQcencybXNBqBQ=="
 }

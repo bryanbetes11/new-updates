@@ -1,6 +1,6 @@
 {
-  "version": "0.13.5",
-  "notes": "Adjust slide and media transitions separately. Resize thumbnails, switch to text cards and see the selected song more clearly. Start Output stays neutral while off. Sections stay above the slides. Simplified preview pane and right-click menus.",
-  "size": 9033216,
-  "signature": "ECLYkBPiniFt6dW2kwqVO/zIsP5ssg489gVAUPRsrfL+EyKSuNUKk4PErid9PBA+sAvuaZarrAM4+wMLEpToBA=="
+  "version": "0.13.6",
+  "notes": "Design stage layouts, play music and show karaoke videos on stage only. Resize slide text boxes. Clear, Black and Logo now follow Media transitions. Choose Fit or Fill for logos.",
+  "size": 9043456,
+  "signature": "We/n9sIyTIaiqWHF2X0AZyquEFlPlTnUnoAVGwau2r3o6TB0ykYzQUYU2eppI44rhpJJMGGsWv8pSNd03f/JBw=="
 }

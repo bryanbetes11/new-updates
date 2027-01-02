@@ -1,6 +1,6 @@
 {
-  "version": "0.13.12",
-  "notes": "Find setlists by date, service and leader. Drag the divider under Setlists or Songs to resize, or double-click to reset. Present and Team open without a setlist prompt. Sign in or continue offline.",
-  "size": 9062912,
-  "signature": "2QHcpo2zlSmBoX/fGGkk5bd/34GT8eL1R+Y7ZySX1N5ekVrN3lv7iv/u9ldAk/amgO4PvwrbaQcencybXNBqBQ=="
+  "version": "0.13.13",
+  "notes": "Scroll through the full setlist with the sidebar following along. Videos play with sound and Backgrounds loop silently. Media clicks leave slide assignments intact. Reset thumbnail size, enjoy larger clocks, and find stage layouts under Macros.",
+  "size": 9064960,
+  "signature": "1/X2nViW6tRLCm1MXNi/oa5cO1t2J6EEG2VCAtcDPDwo/JQE9OlwlzbUtksi+UZ1/1tWwWac+J60sriE39pfDg=="
 }

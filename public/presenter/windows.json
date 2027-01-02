@@ -1,6 +1,6 @@
 {
-  "version": "0.13.13",
-  "notes": "Scroll through the full setlist with the sidebar following along. Videos play with sound and Backgrounds loop silently. Media clicks leave slide assignments intact. Reset thumbnail size, enjoy larger clocks, and find stage layouts under Macros.",
-  "size": 9064960,
-  "signature": "1/X2nViW6tRLCm1MXNi/oa5cO1t2J6EEG2VCAtcDPDwo/JQE9OlwlzbUtksi+UZ1/1tWwWac+J60sriE39pfDg=="
+  "version": "0.13.14",
+  "notes": "Click a song to preview its full lyrics. Press Delete on a local playlist item to remove it. Stage layouts are now in Stage Controls. The toolbar is simpler, and saved macros are inactive.",
+  "size": 9062400,
+  "signature": "YGh4bzyx2aSWxJMmPDBMZrwkdQYj/LcRiyg3N1pnJ5goOvOtksYtBX6JI5poMQbrlbWOxpZcGmdKZ26T7KJMCw=="
 }
